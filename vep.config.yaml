@@ -1,0 +1,39 @@
+# VEP policy. Contracts (vep/contracts.py) define WHAT is correct; this file defines
+# WHAT THE AGENT MAY DO. Nothing read from a tool result can change these values.
+
+task:
+  max_retries: 3              # rejected calls per task before escalating to a human
+  max_mutations_per_task: 5   # blast-radius cap; a prompt injection cannot "close all tickets"
+  scope_mode: strict          # strict: mutations only on entities the USER named; off: disabled
+  require_intent: true        # mutating calls must declare vep_intent {field: new_value}
+
+tools:
+  # Least privilege. Read-only tools (contracts with mutates=false) are always allowed.
+  # Remove an entry to deny that mutation to the agent entirely.
+  allowed_mutations:
+    - create_ticket
+    - update_ticket_status
+    - assign_ticket
+    - add_comment
+    - book_oncall_slot
+
+consensus:
+  k: 3                        # independent proposals required (unanimous)
+  temperature: 0.7            # >0 so samples are genuinely independent
+  model: gpt-4.1-mini         # proposer model; override with VEP_CONSENSUS_MODEL
+  risk_tiers:
+    high:                     # destructive / irreversible -> self-consistency gate
+      - tool: update_ticket_status
+        when: {new_status: closed}
+      - tool: book_oncall_slot
+    medium:
+      - tool: assign_ticket
+      - tool: update_ticket_status
+
+agent:
+  model: gpt-4.1              # override with OPENAI_MODEL
+  max_turns: 16
+
+ledger:
+  path: logs/ledger.jsonl
+reports_dir: logs

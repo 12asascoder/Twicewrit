@@ -1,0 +1,7 @@
+# Graftcode's Python quick start launches `gg --modules ./<dir>/` on a directory that
+# contains the module and a pyproject.toml. Mirrored here.  TODO(verify): which fields gg reads.
+[project]
+name = "helpdesk-backend"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.7,<3"]

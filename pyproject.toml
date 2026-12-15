@@ -1,0 +1,39 @@
+# Tool configuration only (the project is run from the repo root, not installed).
+[project]
+name = "graftcode-vep-agent"
+version = "0.1.0"
+requires-python = ">=3.11"
+license = "MIT"
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+extend-exclude = ["mutants"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101", "E501", "S311", "RUF001", "RUF002", "RUF003", "SIM105"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B", "SIM", "RUF"]
+# Dynamic SQL there is assembled only from fixed literal fragments; every value is a bound parameter.
+"backend/helpdesk_service.py" = ["S608"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = false
+
+[[tool.mypy.overrides]]
+module = ["agents.*", "mcp.*"]
+ignore_missing_imports = true
+
+# `make typecheck` is strict on vep/ only; imported app modules are followed silently.
+[[tool.mypy.overrides]]
+module = ["backend.*", "agent.*", "scripts.*", "db", "models"]
+follow_imports = "silent"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

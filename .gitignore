@@ -1,0 +1,14 @@
+.env
+data/*.db
+data/*.db-*
+logs/
+__pycache__/
+*.pyc
+.venv/
+.hypothesis/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+mutants/
+.mutmut-cache
+html/
