@@ -205,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     meta = {
         "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         "runs_file": os.path.relpath(runs_file, REPO_ROOT),
-        "model": os.environ.get("VEP_MODEL", "local default"),
+        "model": os.environ.get("VEP_MODEL_LABEL") or os.environ.get("VEP_MODEL", "local default"),
         "transport": a.transport or ("mcp" if os.environ.get("VEP_MCP_URL") or os.environ.get("GG_MCP_URL") else "inprocess"),
     }
     REPORT.write_text(write_report(runs, dataset, a.k, meta))

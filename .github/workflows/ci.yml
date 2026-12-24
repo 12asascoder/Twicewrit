@@ -14,8 +14,8 @@ jobs:
       matrix:
         python: ["3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: python -m venv .venv && .venv/bin/pip install -q -r requirements.txt
@@ -41,14 +41,14 @@ jobs:
     env:
       TW_TEST_ADMIN_URL: postgresql+psycopg://postgres@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - run: python -m venv .venv && .venv/bin/pip install -q -r requirements.txt
       - name: Tenant isolation, approvals and compensation on real Postgres
         run: .venv/bin/python -m pytest tests/test_platform.py tests/test_aegis.py -rs
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - name: Web build and type check

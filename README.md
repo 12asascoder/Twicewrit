@@ -11,7 +11,7 @@
 ![Postgres](https://img.shields.io/badge/Postgres-row%20level%20security-4169E1?logo=postgresql&logoColor=white)
 [![License](https://img.shields.io/badge/license-see%20LICENSE-0869ed)](LICENSE)
 
-[**Quick start**](#quick-start) · [**Screens**](#screens) · [**How it works**](#how-it-works) · [**Status**](#status) · [**Docs**](#documentation)
+[**Quick start**](#quick-start) · [**Screens**](#screens) · [**How it works**](#how-it-works) · [**Security**](#security-self-check) · [**Status**](#status) · [**Docs**](#documentation)
 
 </div>
 
@@ -36,6 +36,8 @@ Consensus runs on high-risk calls only, and approval only where company policy a
 | 🔁 **Self-checking** | A shadow oracle re-does each change and rolls back where it can, or escalates |
 | 🧾 **Tamper-evident** | A hash-chained ledger per company |
 | 🔎 **System scan** | Scheduled checks on records and registered assets; an admin turns findings into tickets |
+| 🛡️ **Self-check** | The scan also looks for weaknesses an attacker could use in Twicewrit itself ([what it checks](#security-self-check)) |
+| 🔑 **Local sign-in** | Authenticator codes, recovery codes, passkeys and sign out everywhere, kept on your computer |
 | 📄 **Reports** | One-page operations report, saved as PDF |
 | 🪤 **Decoy firewall** | A [standalone proxy](firewall/README.md) that sends suspicious clients to invented data |
 | 🧠 **Own model** | A locally served, fine-tunable model; OpenAI is an off-by-default emergency fallback |
@@ -64,6 +66,23 @@ Consensus runs on high-risk calls only, and approval only where company policy a
 ## AEGIS
 
 A gateway in front of your applications with sandboxed decoys, incidents and versioned policy, managed from the same dashboard. Run `make aegis-demo` to try it. See [architecture](docs/aegis/ARCHITECTURE.md), [threat model](docs/aegis/THREAT_MODEL.md) and [what is and is not built](docs/IMPLEMENTATION_STATUS.md).
+
+## Security self-check
+
+Run a scan from the **System scan** page (or wait for the schedule). Findings stay pending until an admin turns them into tickets or rejects them. It only reads; it sends nothing to other machines and changes nothing.
+
+| Always checked | Also checked with `TW_HOST_CHECKS=1` (`make api` sets it) |
+|---|---|
+| Administrators with a local account and no second factor | Twicewrit ports that other machines can reach |
+| A firewall gateway that is offline or only monitoring | Key and password files other users of the computer can read |
+| | Secrets written in the source or committed to git, secret files served by the web app |
+| | Demo sign-in left on, Postgres accepting connections without a password |
+
+Use `TW_HOST_CHECKS=1` only on a computer you run yourself: every company's admins see the results. No findings means these weaknesses were not found, not that the system is secure.
+
+## Signing in
+
+`make auth` runs a sign-in service that answers this computer only. Create an account, then open **Account security** in the sidebar to add authenticator codes or a passkey. Passkeys work on `http://localhost`. Lost access: `python -m localauth reset <email>`.
 
 ## Quick start
 
@@ -124,9 +143,10 @@ VEP narrows *what can go wrong unnoticed*. It does not make the model smarter. S
 | Area | State |
 |---|---|
 | Pipeline, tenant isolation, approvals, compensation | ✅ covered by automated tests |
-| Web app with demo sign-in | ✅ covered by browser tests, run locally |
+| Web app, local sign-in, MFA and passkeys | ✅ covered by automated and browser tests (browser tests run locally) |
+| Security self-check | ✅ covered by tests; it is not a penetration test or a dependency scanner |
 | Fine-tuned models | 🚧 not yet evaluated |
-| Email, Google, Microsoft, Apple sign-in and MFA | 🚧 written, untested until a Supabase project is connected |
+| Email, Google, Microsoft, Apple sign-in and Supabase MFA | 🚧 written, untested until a Supabase project is connected |
 | Deployment (Vercel, Railway, Supabase) | 📄 documented, not yet run |
 | Attachments, live updates, bulk actions, AI triage | ⬜ not built |
 
@@ -361,6 +381,7 @@ These are things VEP **cannot** guarantee:
 
 ```
 web/        Next.js app                    server/     FastAPI platform, RLS schema
+localauth/  local sign-in service          aegis/      firewall gateway and decoys
 vep/        the pipeline                   backend/    helpdesk service, MCP server
 agent/      our agent loop                 training/   training data builder
 evals/      124-scenario A/B harness       gateway/    Graftcode backup
