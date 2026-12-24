@@ -37,3 +37,6 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.ruff.lint.extend-per-file-ignores]
+"server/app.py" = ["S608"]  # only module constants are interpolated; values are bound
