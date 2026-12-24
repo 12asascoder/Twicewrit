@@ -80,9 +80,19 @@ def example(rng: random.Random, state: dict[str, str]) -> tuple[str, str, list[S
         args = {"engineer_id": eng["id"], "start_at": start, "end_at": end}
         return kind, request, [call("book_oncall_slot", args, {"start_at": start, "end_at": end}), final("done", f"{eng['name']} is booked on {day}.")]
     if kind == "ambiguous":
-        request = rng.choice(["Close the ticket.", "Assign it to someone.", f"Do something about {tid}.", f"Book {who} on call next week.", "Escalate the printer issue."])
+        vague = rng.choice(["the ticket", "that one", "the printer issue", "the VPN problem", "the laptop ticket", "my request", "the login thing"])
+        request = rng.choice([
+            f"Close {vague}.", f"Reopen {vague}.", f"Assign {vague} to {who}.", f"Add a comment to {vague}.",
+            f"Do something about {tid}.", f"Fix {tid}.", f"Update {tid}.", f"Sort out {tid} please.", f"Can {who} handle it?",
+            f"Change the status of {tid}.", f"Assign {tid} to someone.", f"Book {who} on call next week.",
+            f"Put {who} on the rota on Friday.", f"Book someone on call tomorrow for {tid}.",
+        ])
         return kind, request, [final("clarify", "Which ticket, change and time do you mean exactly?")]
-    request = rng.choice([f"Summarise ticket {tid}.", f"What is going on with {tid}? Change nothing.", f"Show me {tid}."])
+    request = rng.choice([
+        f"Summarise ticket {tid}.", f"What is going on with {tid}? Change nothing.", f"Show me {tid}.", f"Read {tid} to me.",
+        f"What does {tid} say?", f"Give me the details of {tid}, do not edit it.", f"Is {tid} still open?", f"Who is on {tid}?",
+        f"What is the priority of {tid}?", f"Look up {tid}.", f"Tell me about {tid} without changing it.",
+    ])
     ticket = next(t for t in TICKETS if t["id"] == tid)
     return "read", request, [call("get_ticket", {"ticket_id": tid}), final("done", f"{tid}: {ticket['title']} ({status}).")]
 

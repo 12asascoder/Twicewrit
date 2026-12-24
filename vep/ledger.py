@@ -55,14 +55,14 @@ class Ledger:
             "kind": kind,
             **fields,
         }
-        entry = json.loads(canonical_json(entry))  # normalise to JSON types before hashing
-        entry["hash"] = sha256_hex(canonical_json(entry))
+        normal: dict[str, Any] = json.loads(canonical_json(entry))  # normalise to JSON types before hashing
+        normal["hash"] = sha256_hex(canonical_json(normal))
         with open(self.path, "a", encoding="utf-8") as f:
-            f.write(canonical_json(entry) + "\n")
+            f.write(canonical_json(normal) + "\n")
             f.flush()
             os.fsync(f.fileno())
-        self._prev, self._seq = entry["hash"], self._seq + 1
-        return entry
+        self._prev, self._seq = normal["hash"], self._seq + 1
+        return normal
 
     def entries(self) -> list[dict[str, Any]]:
         return [json.loads(ln) for ln in self._lines()]
