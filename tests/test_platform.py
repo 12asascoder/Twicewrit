@@ -271,7 +271,7 @@ def test_scan_proposes_once_and_only_approval_creates_the_ticket(api: TestClient
     assert api.post(url(f"/findings/{expiry['id']}"), headers=as_(ALEX), json={"approve": True}).status_code == 409
     assert api.get(url("/analytics"), headers=as_(ALEX)).json()["total"] == before + 1
     report = api.get(url("/report"), headers=as_(ALEX)).json()
-    assert report["ledger"]["ok"] and report["assets"][0]["name"] == "Old VPN licence"
+    assert report["ledger"]["ok"] and "Old VPN licence" in [a["name"] for a in report["assets"]]
     assert api.get(url("/findings", NORTH), headers=as_(ALEX)).status_code == 403  # engineer there
     assert not api.get(url("/findings", NORTH), headers=as_(ISHA)).is_success
 

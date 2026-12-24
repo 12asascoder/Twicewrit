@@ -63,7 +63,7 @@ p { line-height: 1.65; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); column-gap: 18px; }
 /* The report is a paper document: always white, whatever the theme. */
 .sheet { background: #fff; color: #1a2130; padding: 48px; border-radius: 8px; box-shadow: 0 12px 40px #0002; margin-top: 24px; overflow-x: auto; }
-.sheet header { display: block; border-bottom: 3px solid #0869ed; padding-bottom: 14px; }
+.sheet header { display: block; padding: 0; border-bottom: 3px solid #0869ed; padding-bottom: 14px; }
 .sheet h1 { font-size: 30px; margin: 0 0 4px; color: #141a26; }
 .sheet h2 { font-size: 18px; margin: 30px 0 10px; color: #141a26; }
 .sheet p { color: #3d475a; font-size: 14px; }

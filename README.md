@@ -35,9 +35,18 @@ Consensus runs on high-risk calls only, and approval only where company policy a
 | 🧑‍⚖️ **Two-person approval** | Sensitive changes wait for someone other than the requester |
 | 🔁 **Self-checking** | A shadow oracle re-does each change and rolls back where it can, or escalates |
 | 🧾 **Tamper-evident** | A hash-chained ledger per company |
+| 🔎 **System scan** | Scheduled checks on records and registered assets; an admin turns findings into tickets |
+| 📄 **Reports** | One-page operations report, saved as PDF |
 | 🧠 **Own model** | A locally served, fine-tunable model; OpenAI is an off-by-default emergency fallback |
 
 ## Screens
+
+<div align="center">
+<img src="docs/assets/demo.png" alt="Recording of the app: sign in, scan the system, approve a ticket, open the report" width="100%">
+<br><sub>Live walkthrough: sign in, scan, approve a ticket, open the report.</sub>
+</div>
+
+<br>
 
 <div align="center">
 <img src="docs/assets/overview.png" alt="Workspace overview" width="100%">
@@ -83,22 +92,7 @@ make agent          # terminal 3, with VEP_MCP_URL=http://127.0.0.1:8090/mcp in 
 
 ## How it works
 
-```mermaid
-flowchart LR
-    W[Next.js web] -->|bearer token| API[FastAPI]
-    CLI[CLI agent] --> VEP
-    API -->|membership + permission| VEP
-    M[Local model] --> VEP
-    subgraph VEP [Verified Execution Pipeline]
-      direction LR
-      G[Guard] --> C[Consensus] --> T[Two-phase commit] --> O[Shadow oracle] --> V[Post-verify]
-    end
-    V --> L[(Hash-chained ledger)]
-    API -.in process.-> PG[(Postgres + RLS)]
-    CLI -.MCP.-> S[Our MCP server]
-    S -.backup.-> GG[Graftcode gateway]
-    S --> DB[(SQLite)]
-```
+<img src="docs/assets/architecture.svg" alt="Architecture: web app and CLI agent change data only through the Verified Execution Pipeline" width="100%">
 
 | Part | Primary | Backup |
 |---|---|---|
