@@ -58,9 +58,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <div className="eyebrow"><Icon name="pulse" /> Verified execution pipeline</div>
           <h1>Welcome to<br /><span className="blue">Twicewrit.</span></h1>
           <p>One place for your team’s IT requests, approvals and verified AI actions.</p>
-          <div style={{ maxWidth: 400 }}>
-            <h2 style={{ marginTop: 24 }}>{titles[mode]}</h2>
-            {!supabase && <p className="muted">Email sign-in needs Supabase keys, which this deployment does not have yet.</p>}
+          <div className="panel auth">
+            <h2>{titles[mode]}</h2>
             {supabase && code !== null && (
               <form onSubmit={(e) => { e.preventDefault(); void verifyMfa(); }}>
                 <label>Authenticator code<input className="ctrl" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} /></label>
@@ -86,9 +85,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 <small>Demo sign-in · No credentials required · Fictional data</small>
               </>
             )}
+            {!supabase && <small>Email sign-in is not set up on this server yet.</small>}
             {notice && <p>{notice}</p>}
             <Err error={error} />
-            {mode === "login" ? <p><Link href="/signup" className="link">Create account</Link> · <Link href="/forgot-password" className="link">Forgot password?</Link></p> : <p><Link href="/login" className="link">Back to sign in</Link></p>}
+            {mode !== "login" ? <p className="links"><Link href="/login" className="link">Back to sign in</Link></p> : supabase && <p className="links"><Link href="/signup" className="link">Create account</Link> · <Link href="/forgot-password" className="link">Forgot password?</Link></p>}
           </div>
         </section>
         <Engine />

@@ -19,7 +19,8 @@ a.stat { display: flex; }
 .redglow { filter: drop-shadow(0 0 18px #d8404099); }
 .separate img { transform: translateY(calc(-50% + var(--level) * 33%)) !important; }
 
-@media (prefers-color-scheme: dark) {
+:root[data-theme="dark"] {
+  color-scheme: dark;
   body { background: #0e1117; color: #e8ecf5; }
   body::before { opacity: .12; }
   .side, .panel, .soft, .stat, .choice, .composer, .identity, .round, dialog { background: #171c27d9; border-color: #ffffff14; color: #e8ecf5; }
@@ -31,3 +32,29 @@ a.stat { display: flex; }
   .ticket, .step { border-color: #262d3c; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Breathing room: the reference's very tight tracking and spacing read as crowded. */
+h1, .introGrid h1, .narrow h1, .banner h1, .content h1 { letter-spacing: -.025em; line-height: 1.12; }
+h2 { letter-spacing: -.3px; }
+p { line-height: 1.65; }
+.introGrid { gap: 56px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 40px 0; }
+.introGrid h1 { font-size: clamp(42px, 4.8vw, 68px); margin: 18px 0 20px; }
+.introGrid p { font-size: 17px; }
+.introGrid .auth { margin: 32px 0 0; padding: 26px 28px; max-width: 420px; display: flex; flex-direction: column; gap: 14px; }
+.auth h2, .auth p, .auth small, .auth form label { margin: 0; }
+.auth form { display: flex; flex-direction: column; gap: 14px; }
+.auth .error:empty { display: none; }
+.auth .primary, .welcome .auth .primary, .auth .soft { width: 100%; justify-content: center; margin: 0; padding: 14px 20px; }
+.auth small, .auth .links { text-align: center; }
+.auth p, .auth small { font-size: 14px; }
+.content { padding-top: 34px; }
+.top { margin-bottom: 36px; }
+.stats { gap: 20px; margin: 32px 0 36px; }
+.panel { padding: 28px 30px 18px; margin-top: 28px; }
+.side .item { padding-block: 10px; }
+.side hr { margin-block: 12px; }
+@media (max-width: 800px) {
+  .introGrid { display: flex; flex-direction: column-reverse; gap: 8px; padding: 16px 0; }
+  .introGrid > section { width: 100%; }
+  .introGrid h1 { font-size: 42px; }
+}

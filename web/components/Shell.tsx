@@ -8,7 +8,7 @@ import { useUi } from "@/lib/store";
 import { useMe } from "@/lib/useMe";
 import { NewTicket } from "./Tickets";
 import { Views } from "./Views";
-import { Icon, Logo } from "./ui";
+import { Icon, Logo, ThemeToggle } from "./ui";
 
 /** [route, label, icon, permission needed to show it] */
 export const PAGES: [string, string, string, string?][] = [
@@ -88,6 +88,7 @@ export function Shell({ companyId, view }: { companyId: string; view: string }) 
           <button className="round menu" aria-label="Menu" onClick={(e) => { e.stopPropagation(); set({ sidebar: !sidebar }); }}><Icon name="menu" /></button>
           <span className="tag"><strong>{company.name}</strong> · {company.role.replace("_", " ")}{me.data.demo && " · Demo"}</span>
           <div className="tools">
+            <ThemeToggle />
             <button className="soft" onClick={() => set({ palette: true })}>⌘K</button>
             {company.permissions.includes("tickets.create") && <button className="primary" onClick={() => set({ newTicket: true })}><Icon name="plus" />New ticket</button>}
           </div>

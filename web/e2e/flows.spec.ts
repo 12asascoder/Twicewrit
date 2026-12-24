@@ -62,3 +62,13 @@ test("the AI console reports failure honestly when no model is running", async (
   await page.getByRole("button", { name: "Run pipeline" }).click();
   await expect(page.getByRole("heading", { name: /Result: failed/ })).toBeVisible({ timeout: 30_000 });
 });
+
+test("light and dark toggle is remembered", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
