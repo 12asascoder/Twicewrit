@@ -42,6 +42,10 @@ def seed() -> None:
                 run("insert into sla_policies (company_id, priority, hours) values (:c, :p, :h)", c=cid, p=p, h=h)
             for d in ("IT support", "Network", "Hardware", "Access"):
                 run("insert into departments (company_id, name) values (:c, :d)", c=cid, d=d)
+            for name, kind, owner, days in (("Staff portal", "product", "Maya Chen", 200), ("Admin console", "console", "", 200),
+                                            ("Office firewall", "network", "Sam Roy", 12), ("File server", "server", "Maya Chen", None)):
+                run("""insert into assets (company_id, name, kind, owner, expires_on, reviewed_on)
+                       values (:c, :n, :k, :o, current_date + cast(:d as int), current_date)""", c=cid, n=name, k=kind, o=owner, d=days)
             members = []
             for n, (u, role) in enumerate(zip(PEOPLE, roles, strict=True), 1):
                 mid = _id(int(cid[-3:]) * 1000 + n)

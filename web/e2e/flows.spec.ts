@@ -72,3 +72,23 @@ test("light and dark toggle is remembered", async ({ page }) => {
   await page.getByRole("button", { name: "Switch to light mode" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
+
+test("an asset problem becomes a ticket only after approval, and appears in the report", async ({ page }) => {
+  await signIn(page);
+  await open(page, "Acme Technologies");
+  const base = new URL(page.url()).pathname;
+  const name = `Backup licence ${Date.now()}`;
+  await page.goto(`${base}/assets`);
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Expires on").fill("2020-01-01");
+  await page.getByRole("button", { name: "Add asset" }).click();
+  await expect(page.getByText(name)).toBeVisible();
+  await page.goto(`${base}/approvals`);
+  await page.getByRole("button", { name: "Scan now" }).click();
+  const row = page.locator(".step", { hasText: `${name}: expiry` });
+  await row.getByRole("button", { name: "Create ticket" }).click();
+  await expect(row.getByText(/T-\d{4}/)).toBeVisible();
+  await page.goto(`${base}/report`);
+  await expect(page.getByRole("button", { name: "Save as PDF" })).toBeEnabled();
+  await expect(page.locator(".sheet").getByText(`${name}: expiry`)).toBeVisible();
+});

@@ -26,6 +26,7 @@ MATRIX: dict[str, set[str]] = {
     "approvals.decide": _MANAGERS,
     "ledger.read": _MANAGERS | {"auditor"},
     "analytics.read": _MANAGERS | {"auditor"},
+    "assets.manage": _MANAGERS,
 }
 
 # which mutating tools the agent may use on behalf of each permission holder

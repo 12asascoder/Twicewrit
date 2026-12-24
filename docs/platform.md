@@ -30,6 +30,23 @@ Identity comes from the verified token; company membership and role are read fro
 every request. Nothing the browser or the model sends can choose the tenant or the role. Platform
 tool calls run in-process, not over MCP; the MCP server and the Graftcode backup serve the CLI agent.
 
+## System scan and report
+
+The API scans every company each `TW_SCAN_MINUTES` (default 60); admins can also press **Scan now**
+under Approvals. Fixed rules, no model, no automatic fixes:
+
+- ledger hash chain broken, or a change with no recorded outcome
+- open tickets assigned to unavailable engineers, or past their SLA
+- tickets changed without a history record
+- registered assets: expiry within 30 days, no owner, not reviewed in 90 days, and for web addresses
+  reachability, server errors, TLS certificate validity and expiry, HTTPS and HSTS
+
+Each finding waits for an owner, admin or IT manager, who creates a ticket or rejects it. It is not
+raised again while it is pending, rejected, or has an unfinished ticket. **Report** shows everything
+on one page; **Save as PDF** uses the browser's print dialog.
+
+Not covered: device discovery, port or vulnerability scanning, and cloud console integrations.
+
 ## Ticket status mapping
 
 VEP contracts know four statuses. The product shows nine.

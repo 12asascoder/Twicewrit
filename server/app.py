@@ -10,8 +10,12 @@ import hashlib
 import json
 import os
 import secrets
+import threading
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 
 import jwt
@@ -22,7 +26,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.exc import DBAPIError
 
-from server import auth, service
+from server import auth, scan, service
 from server.db import one, q, session
 from server.ledger import PgLedger
 from server.permissions import can, permissions
@@ -30,7 +34,17 @@ from server.tools import CORE, ecode, tcode
 from vep.contracts import REGISTRY
 
 load_dotenv()
-app = FastAPI(title="Twicewrit API", version="0.1.0")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    stop = threading.Event()
+    scan.start_schedule(stop)
+    yield
+    stop.set()
+
+
+app = FastAPI(title="Twicewrit API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("TW_WEB_ORIGIN", "http://localhost:3000").split(","),
                    allow_methods=["*"], allow_headers=["Authorization", "Content-Type"])
 
@@ -458,3 +472,93 @@ def put_settings(body: Settings, m: Member) -> dict[str, bool]:
         q(c, "update company_settings set approval_rules = cast(:r as jsonb), ai_enabled = :a, updated_at = now() where company_id = :c",
           r=json.dumps(body.approval_rules), a=body.ai_enabled, c=m.company_id)
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------- scan, assets, report
+
+
+class Asset(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    kind: Literal["product", "server", "console", "network", "service", "licence", "process"]
+    url: str = Field("", max_length=500, pattern=r"^$|^https?://[^\s@]+$")  # no credentials in addresses
+    owner: str = Field("", max_length=120)
+    expires_on: date | None = None
+    reviewed_on: date | None = None
+    notes: str = Field("", max_length=2000)
+
+
+@app.get("/companies/{company_id}/assets")
+def list_assets(m: Member) -> list[dict[str, Any]]:
+    m.need("analytics.read")
+    with session(m.user.id) as c:
+        return q(c, "select * from assets where company_id = :c order by kind, name", c=m.company_id)
+
+
+@app.post("/companies/{company_id}/assets", status_code=201)
+def add_asset(body: Asset, m: Member) -> dict[str, str]:
+    m.need("assets.manage")
+    with session(m.user.id) as c:
+        row = one(c, """insert into assets (company_id, name, kind, url, owner, expires_on, reviewed_on, notes)
+            values (:c, :name, :kind, :url, :owner, :expires_on, :reviewed_on, :notes) returning id""", c=m.company_id, **body.model_dump())
+    assert row
+    return {"id": str(row["id"])}
+
+
+@app.delete("/companies/{company_id}/assets/{asset_id}")
+def remove_asset(asset_id: uuid.UUID, m: Member) -> dict[str, bool]:
+    m.need("assets.manage")
+    with session(m.user.id) as c:
+        q(c, "delete from assets where company_id = :c and id = :i", c=m.company_id, i=str(asset_id))
+    return {"ok": True}
+
+
+@app.post("/companies/{company_id}/scan")
+def run_scan(m: Member) -> dict[str, int]:
+    m.need("approvals.decide")
+    return scan.scan(m.company_id)
+
+
+@app.get("/companies/{company_id}/findings")
+def list_findings(m: Member) -> list[dict[str, Any]]:
+    m.need("analytics.read")
+    with session(m.user.id) as c:
+        return q(c, """select id, category, severity, title, detail, status, ticket_number, first_seen, last_seen from findings
+            where company_id = :c order by status <> 'pending', array_position(array['critical','high','medium','low'], severity), first_seen""", c=m.company_id)
+
+
+class Verdict(BaseModel):
+    approve: bool
+
+
+@app.post("/companies/{company_id}/findings/{finding_id}")
+def decide_finding(finding_id: uuid.UUID, body: Verdict, m: Member) -> dict[str, Any]:
+    m.need("approvals.decide")
+    with session(m.user.id) as c:  # claiming the row first stops a double click making two tickets
+        f = one(c, """update findings set status = :s, decided_by = :u where company_id = :c and id = :i and status = 'pending'
+            returning severity, title, detail""", s="approved" if body.approve else "rejected", u=m.user.id, c=m.company_id, i=str(finding_id))
+    if not f:
+        raise HTTPException(409, "this finding is no longer waiting for a decision")
+    if not body.approve:
+        return {"status": "rejected"}
+    args = {"title": f["title"], "description": f"Raised by the system scan. {f['detail']}", "priority": f["severity"], "requester": "System scan"}
+    result = service.execute(m.company_id, m.user.id, m.role, "create_ticket", args, {"title": f["title"].strip()})
+    number = int(result["data"]["id"].split("-")[1]) if result.get("ok") else None
+    with session(m.user.id) as c:
+        q(c, "update findings set status = :s, ticket_number = :n where id = :i",
+          s="approved" if number else "pending", n=number, i=str(finding_id))
+    if not number:
+        raise HTTPException(409, result.get("error", {}).get("message", "the ticket was not created"))
+    return {"status": "approved", "ticket": result["data"]["id"]}
+
+
+@app.get("/companies/{company_id}/report")
+def report(m: Member) -> dict[str, Any]:
+    m.need("analytics.read")
+    with session(m.user.id) as c:
+        company = one(c, "select name from companies where id = :c", c=m.company_id)
+        last = one(c, "select found, new, created_at from scan_runs where company_id = :c order by created_at desc limit 1", c=m.company_id)
+    assert company
+    ok, problems = PgLedger(m.company_id, m.user.id).verify()
+    return {"company": company["name"], "generated_at": datetime.now(UTC), "generated_by": my_name(m), "last_scan": last,
+            "stats": analytics(m), "findings": [f for f in list_findings(m) if f["status"] != "resolved"],
+            "assets": list_assets(m), "ledger": {"ok": ok, "problems": problems[:5]}}

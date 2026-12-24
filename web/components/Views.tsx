@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, Company, supabase } from "@/lib/api";
 import type { EngineState } from "./engine-state";
+import { Assets, Findings, ReportView } from "./Scan";
 import { label, Rows, Ticket, TicketList, useCompany, useDetail } from "./Tickets";
 import { Engine, Err, Icon, Modal, Panel } from "./ui";
 
@@ -103,7 +104,9 @@ function Approvals({ company }: P) {
   return (
     <>
       <h1>Approvals</h1>
-      <p>Sensitive changes wait here. Someone other than the requester must approve.</p>
+      <p>Scan findings and sensitive changes wait here.</p>
+      {company.permissions.includes("analytics.read") && <Findings company={company} />}
+      <p style={{ marginTop: 32 }}>Sensitive changes. Someone other than the requester must approve.</p>
       {message && <p role="status">{message}</p>}
       <Err error={q.error} />
       {q.data?.length === 0 && <p className="empty">No approval requests.</p>}
@@ -249,7 +252,7 @@ function Settings({ company, name }: P) {
 
 const VIEWS: Record<string, (p: P) => React.ReactNode> = {
   "": Overview, my: ({ company }) => <TicketList key="my" company={company} mine />, all: ({ company }) => <TicketList key="all" company={company} mine={false} />,
-  ai: AiConsole, approvals: Approvals, team: Team, ledger: Ledger, contracts: Contracts, analytics: Analytics, settings: Settings,
+  ai: AiConsole, approvals: Approvals, assets: Assets, report: ReportView, team: Team, ledger: Ledger, contracts: Contracts, analytics: Analytics, settings: Settings,
 };
 
 export function Views({ company, view, name }: P & { view: string }) {

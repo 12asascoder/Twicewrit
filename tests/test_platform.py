@@ -252,3 +252,34 @@ def test_ledger_is_append_only_and_tamper_evident(api: TestClient, db: str) -> N
     with engine(db).begin() as c:
         c.execute(text("update audit_ledger set entry = replace(entry, 'E-002', 'E-009') where company_id = :c"), {"c": ACME})
     assert PgLedger(ACME, ALEX).verify()[0] is False
+
+
+# ---- scan, findings and report
+
+def test_scan_proposes_once_and_only_approval_creates_the_ticket(api: TestClient) -> None:
+    asset = {"name": "Old VPN licence", "kind": "licence", "expires_on": "2020-01-01", "owner": "Sam", "reviewed_on": "2020-01-01"}
+    assert api.post(url("/assets"), headers=as_(MAYA), json=asset).status_code == 403
+    assert api.post(url("/assets"), headers=as_(ALEX), json=asset).status_code == 201
+    before = api.get(url("/analytics"), headers=as_(ALEX)).json()["total"]
+    assert api.post(url("/scan"), headers=as_(ALEX)).json()["new"] >= 2  # expiry and review due
+    assert api.post(url("/scan"), headers=as_(ALEX)).json()["new"] == 0
+    assert api.get(url("/analytics"), headers=as_(ALEX)).json()["total"] == before
+    expiry = next(f for f in api.get(url("/findings"), headers=as_(ALEX)).json() if "expiry" in f["title"])
+    assert api.post(url(f"/findings/{expiry['id']}"), headers=as_(MAYA), json={"approve": True}).status_code == 403
+    r = api.post(url(f"/findings/{expiry['id']}"), headers=as_(ALEX), json={"approve": True})
+    assert r.status_code == 200, r.text
+    assert api.post(url(f"/findings/{expiry['id']}"), headers=as_(ALEX), json={"approve": True}).status_code == 409
+    assert api.get(url("/analytics"), headers=as_(ALEX)).json()["total"] == before + 1
+    report = api.get(url("/report"), headers=as_(ALEX)).json()
+    assert report["ledger"]["ok"] and report["assets"][0]["name"] == "Old VPN licence"
+    assert api.get(url("/findings", NORTH), headers=as_(ALEX)).status_code == 403  # engineer there
+    assert not api.get(url("/findings", NORTH), headers=as_(ISHA)).is_success
+
+
+def test_scan_never_probes_private_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    from server import scan
+
+    monkeypatch.delenv("TW_SCAN_PRIVATE", raising=False)
+    monkeypatch.setattr(scan.socket, "create_connection", lambda *a, **k: pytest.fail("connected"))
+    for address in ("http://127.0.0.1:5433", "http://169.254.169.254/latest", "https://10.0.0.1"):
+        assert scan.check_url(address) == []
