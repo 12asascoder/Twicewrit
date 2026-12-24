@@ -10,7 +10,8 @@ const Topology3D = dynamic(() => import("./Topology3D"), { ssr: false });
 type App = { id: string; name: string; environment: string; origin_url: string; online: boolean; last_seen_at: string | null; version: number; config: any; status: { instances?: { port: number; state: string }[]; epoch?: number; policy_version?: number; dropped?: number } };
 type Overview = { totals: Record<string, number | null>; events: any[]; lifecycle: { ts: string; kind: string; app: string }[]; explain: Record<string, string> };
 type Incident = { id: string; app: string; client: string; title: string; severity: string; status: string; events: number; assignee: string | null; blocked: boolean; simulated: boolean; note: string; last_seen: string };
-const TABS = ["Command center", "Traffic", "Protection", "Incidents", "Audit"] as const;
+type Baseline = { app: string; minutes_of_history: number; needed: number; simulated: boolean; unusual: { at: string; metric: string; why: string; score: number }[]; clients: { client: string; why: string }[] };
+const TABS = ["Command center", "Traffic", "Anomalies", "Protection", "Incidents", "Audit"] as const;
 const time = (t: string) => new Date(t).toLocaleTimeString();
 
 export function Aegis({ company }: { company: Company }) {
@@ -21,6 +22,7 @@ export function Aegis({ company }: { company: Company }) {
   // ponytail: polling every 3 s; switch to server-sent events if many dashboards watch at once
   const useAegis = <T,>(path: string) => useQuery({ queryKey: ["company", company.id, "aegis", path], queryFn: () => api<T>(base + path), refetchInterval: 3000 });
   const apps = useAegis<App[]>("/apps"), overview = useAegis<Overview>("/overview"), incidents = useAegis<Incident[]>("/incidents");
+  const anomalies = useAegis<Baseline[]>("/anomalies");
   const audit = useAegis<{ created_at: string; who: string; action: string; detail: string }[]>("/audit");
   const [error, setError] = useState<Error | null>(null);
   const act = async (fn: () => Promise<unknown>) => {
@@ -75,6 +77,20 @@ export function Aegis({ company }: { company: Company }) {
             )}
           </div>
         </Panel>
+      )}
+
+      {tab === "Anomalies" && (
+        <>
+          <p><small>Minutes and clients far above each application's own recent normal. For your attention only: nothing is blocked because of this page.</small></p>
+          {!anomalies.data?.length && <p className="empty">No applications yet.</p>}
+          {anomalies.data?.map((a) => (
+            <Panel key={a.app} title={a.app} action={a.simulated && <span className="pill">includes synthetic data</span>}>
+              {a.minutes_of_history < a.needed ? <p className="empty">Still learning: {a.minutes_of_history} of {a.needed} minutes of history.</p> : !a.unusual.length && !a.clients.length && <p className="empty">Nothing unusual in the last 24 hours.</p>}
+              {a.unusual.map((u) => <div key={u.at + u.metric} className="row step"><span>{u.why}<small>{new Date(u.at).toLocaleString()}</small></span><span className="pill">{u.score}× spread</span></div>)}
+              {a.clients.map((x) => <div key={x.client} className="row step"><span>Client {x.client.slice(0, 8)}<small>{x.why}</small></span></div>)}
+            </Panel>
+          ))}
+        </>
       )}
 
       {tab === "Protection" && (
@@ -148,6 +164,7 @@ function Protected({ app, base, manage, act }: { app: App; base: string; manage:
     return {
       note: v.note,
       config: { ...app.config, mode: v.mode, rate_per_minute: Number(v.rate), rotation: { interval_seconds: Number(v.every), paused: v.paused === "on" },
+        inspect_body: v.inspect_body === "on", max_body_kb: Number(v.max_body_kb), content_types: v.content_types.split(",").map((x) => x.trim()).filter(Boolean),
         bands: { monitor: Number(v.monitor), verify: Number(v.verify), isolate: Number(v.isolate), deny: Number(v.deny) } },
     };
   };
@@ -162,8 +179,11 @@ function Protected({ app, base, manage, act }: { app: App; base: string; manage:
             <label>Requests per minute<input className="ctrl" name="rate" type="number" min={5} defaultValue={c.rate_per_minute} /></label>
             <label>Rotate decoys every<select className="ctrl" name="every" defaultValue={c.rotation.interval_seconds}>{[10, 30, 60, 300, 900, 3600].map((s) => <option key={s} value={s}>{s < 60 ? `${s} seconds` : `${s / 60} min`}</option>)}</select></label>
             {(["monitor", "verify", "isolate", "deny"] as const).map((b) => <label key={b}>Risk score to {b}<input className="ctrl" name={b} type="number" min={1} max={100} defaultValue={c.bands[b]} /></label>)}
+            <label>Largest request body (KB)<input className="ctrl" name="max_body_kb" type="number" min={1} max={1000} defaultValue={c.max_body_kb ?? 1000} /></label>
+            <label>Allowed body types (empty: any)<input className="ctrl" name="content_types" defaultValue={(c.content_types ?? []).join(", ")} placeholder="application/json" /></label>
             <label>Change note<input className="ctrl" name="note" maxLength={200} /></label>
           </div>
+          <label style={{ display: "flex", gap: 8 }}><input type="checkbox" name="inspect_body" defaultChecked={c.inspect_body ?? true} />Look for attacks inside request bodies</label>
           <label style={{ display: "flex", gap: 8 }}><input type="checkbox" name="paused" defaultChecked={c.rotation.paused} />Pause rotation</label>
           <div className="tools">
             <button className="primary">Deploy</button>
@@ -171,10 +191,57 @@ function Protected({ app, base, manage, act }: { app: App; base: string; manage:
           </div>
         </fieldset>
       </form>
+      {preview && <p><small>Preview covers risk bands, rules and exclusions, not changes to what the gateway detects.</small></p>}
       {preview && <p>Of {preview.requests} recorded requests, {preview.changed} would be decided differently: {Object.entries(preview.with_draft).map(([k, n]) => `${k} ${n}`).join(", ") || "none"}.</p>}
+      <Rules config={c} manage={manage} save={(config, note) => act(() => api(`${base}/apps/${app.id}/policy`, "PUT", { config, note }))} />
       {manage && <button className="soft" onClick={() => confirm(`Remove ${app.name}? Its gateway key stops working and its events and incidents are deleted.`) && act(() => api(`${base}/apps/${app.id}`, "DELETE"))}>Remove application</button>}
       {versions.data?.slice(1, 6).map((v) => <div key={v.version} className="row step"><small>v{v.version} {v.note}</small>{manage && <button className="soft" onClick={() => act(() => api(`${base}/apps/${app.id}/rollback/${v.version}`, "POST"))}>Roll back</button>}</div>)}
     </Panel>
+  );
+}
+
+type Rule = { name: string; path_prefix: string; method?: string; action: string; priority?: number };
+type Exclusion = { signal: string; path_prefix: string; expires: string };
+const SIGNALS = ["attack", "trap", "scanner", "guessing", "rate", "burst", "oversize", "content_type"];
+
+function Rules({ config, manage, save }: { config: any; manage: boolean; save: (config: any, note: string) => Promise<void> }) {
+  const rules: Rule[] = config.rules, exclusions: Exclusion[] = config.exclusions;
+  const add = (key: "rules" | "exclusions", note: string) => async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const v: Record<string, any> = Object.fromEntries(new FormData(e.currentTarget));
+    if (v.priority) v.priority = Number(v.priority);
+    await save({ ...config, [key]: [...config[key], v] }, note);
+  };
+  const remove = (key: "rules" | "exclusions", i: number, note: string) => save({ ...config, [key]: config[key].filter((_: unknown, n: number) => n !== i) }, note);
+  return (
+    <details>
+      <summary>Rules ({rules.length}) and exclusions ({exclusions.length})</summary>
+      <p><small>A rule can only make a decision stricter. An exclusion ignores one kind of detection under one path, until a date.</small></p>
+      {rules.map((r, i) => <div key={i} className="row step"><span>{r.name}<small>{r.method || "*"} {r.path_prefix} → {r.action} · priority {r.priority ?? 100}</small></span>{manage && <button className="soft" onClick={() => remove("rules", i, `removed rule ${r.name}`)}>Remove</button>}</div>)}
+      {exclusions.map((x, i) => <div key={i} className="row step"><span>Ignore {x.signal}<small>under {x.path_prefix} until {x.expires}</small></span>{manage && <button className="soft" onClick={() => remove("exclusions", i, "removed exclusion")}>Remove</button>}</div>)}
+      {manage && (
+        <>
+          <form onSubmit={add("rules", "added rule")}>
+            <div className="fields">
+              <label>Rule name<input className="ctrl" name="name" required maxLength={80} /></label>
+              <label>Path starts with<input className="ctrl" name="path_prefix" required pattern="/.*" placeholder="/admin" /></label>
+              <label>Method<select className="ctrl" name="method">{["*", "GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => <option key={m}>{m}</option>)}</select></label>
+              <label>Action<select className="ctrl" name="action">{["DENY", "CHALLENGE", "RATE_LIMIT", "MONITOR"].map((a) => <option key={a}>{a}</option>)}</select></label>
+              <label>Priority (lower first)<input className="ctrl" name="priority" type="number" defaultValue={100} /></label>
+            </div>
+            <button className="soft">Add rule</button>
+          </form>
+          <form onSubmit={add("exclusions", "added exclusion")}>
+            <div className="fields">
+              <label>Ignore detection<select className="ctrl" name="signal">{SIGNALS.map((x) => <option key={x}>{x}</option>)}</select></label>
+              <label>Path starts with<input className="ctrl" name="path_prefix" required pattern="/.*" /></label>
+              <label>Until<input className="ctrl" name="expires" type="date" required /></label>
+            </div>
+            <button className="soft">Add exclusion</button>
+          </form>
+        </>
+      )}
+    </details>
   );
 }
 

@@ -15,6 +15,9 @@ PROJECTS = [{"id": 1, "name": "Atlas rollout"}, {"id": 2, "name": "Billing refre
 PAGE = b"<!doctype html><title>NOVA</title><h1>NOVA</h1><p>Demo application. <a href=/api/status>status</a></p>"
 
 
+ThreadingHTTPServer.request_queue_size = 128
+
+
 class Nova(BaseHTTPRequestHandler):
     def log_message(self, *args: Any) -> None:
         return

@@ -61,6 +61,10 @@ Consensus runs on high-risk calls only, and approval only where company policy a
 
 <sub>Real screenshots of the local demo with fictional companies.</sub>
 
+## AEGIS
+
+A gateway in front of your applications with sandboxed decoys, incidents and versioned policy, managed from the same dashboard. Run `make aegis-demo` to try it. See [architecture](docs/aegis/ARCHITECTURE.md), [threat model](docs/aegis/THREAT_MODEL.md) and [what is and is not built](docs/IMPLEMENTATION_STATUS.md).
+
 ## Quick start
 
 **The service desk** (macOS with Homebrew Postgres, no Docker):
@@ -69,7 +73,8 @@ Consensus runs on high-risk calls only, and approval only where company policy a
 make setup
 make db seed-platform
 make api        # terminal 1, http://localhost:8000
-make web        # terminal 2, http://localhost:3000 → "Continue as demo user"
+make auth       # terminal 2, local sign-in on :8098
+make web        # terminal 3, http://localhost:3000 → "Try the demo"
 ```
 
 **The pipeline alone**, with no model, gateway or API key:

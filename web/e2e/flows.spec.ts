@@ -107,7 +107,7 @@ test("local account starts empty, AEGIS opens for the demo owner", async ({ page
   await open(page, "Acme Technologies");
   await page.getByRole("link", { name: "AEGIS" }).click();
   await expect(page.getByRole("heading", { name: "AEGIS" })).toBeVisible();
-  for (const tab of ["Traffic", "Protection", "Incidents", "Audit", "Command center"]) {
+  for (const tab of ["Traffic", "Anomalies", "Protection", "Incidents", "Audit", "Command center"]) {
     await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
   }
   await expect(page.getByRole("heading", { name: "Topology" })).toBeVisible();

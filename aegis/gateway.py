@@ -68,7 +68,7 @@ class AegisGate(fw.Gate):
             tmp.replace(self.cache)
         return True
 
-    def signals(self, client: str, path: str, query: str, headers: dict[str, str]) -> list[str]:
+    def signals(self, client: str, path: str, query: str, headers: dict[str, str], body: bytes = b"") -> list[str]:
         with self.lock:
             count = self._count(self.hits, client)
             guessing = self.fails.get(client)
@@ -78,8 +78,16 @@ class AegisGate(fw.Gate):
             found.append("honeytoken")
         if fw.TRAPS.match(unquote_plus(path)):
             found.append("trap")
-        if fw.ATTACKS.search(unquote_plus(unquote_plus(f"{path}?{query}"))):
+        text = unquote_plus(unquote_plus(f"{path}?{query}"))
+        if body and self.config["inspect_body"]:
+            text += "\n" + fw.body_text(headers, body)
+        if fw.ATTACKS.search(text):
             found.append("attack")
+        if len(body) > self.config["max_body_kb"] * 1024:
+            found.append("oversize")
+        allowed_types = self.config["content_types"]
+        if body and allowed_types and headers.get("content-type", "").split(";")[0].strip().lower() not in allowed_types:
+            found.append("content_type")
         if fw.SCANNERS.search(headers.get("user-agent", "")):
             found.append("scanner")
         if refused >= self.policy.failures:
@@ -94,7 +102,7 @@ class AegisGate(fw.Gate):
         if client in self.policy.allow:
             return None, None
         who, now = self.anonymise(client), self.clock()
-        signals = self.signals(client, path, query, headers)
+        signals = self.signals(client, path, query, headers, body)
         decay = self.config["decay_seconds"]
         earlier, at = self.risk.get(who, (0.0, 0))
         history = int(at * max(0.0, 1 - (now - earlier) / decay)) if decay and who in self.risk else 0
@@ -193,8 +201,12 @@ def main() -> None:
     ap.add_argument("--listen", default="127.0.0.1:8601")
     ap.add_argument("--protect", action="append", default=[], help="another address decoys must not reach, e.g. http://127.0.0.1:5433")
     ap.add_argument("--trust-proxy", action="store_true")
+    ap.add_argument("--cert", help="TLS certificate chain; with --key, serves https")
+    ap.add_argument("--key", help="TLS private key")
     ap.add_argument("--simulated", action="store_true", help="label every event as demonstration traffic")
     a = ap.parse_args()
+    if bool(a.cert) != bool(a.key):
+        ap.error("--cert and --key go together")
     key = os.environ.get("AEGIS_KEY")
     if not key:
         sys.exit("set AEGIS_KEY to the gateway key shown when the application was registered")
@@ -207,7 +219,7 @@ def main() -> None:
         print("decoy isolation could not be verified: isolation requests will be DENIED instead", file=sys.stderr)
     Agent(gate, a.control).start()
     host, _, port = a.listen.rpartition(":")
-    server = fw.make_server((host, int(port)), a.upstream, gate, trust_proxy=a.trust_proxy)
+    server = fw.make_server((host, int(port)), a.upstream, gate, trust_proxy=a.trust_proxy, tls=(a.cert, a.key) if a.cert else None)
     print(f"aegis gateway on {a.listen} -> {a.upstream}", file=sys.stderr)
     try:
         server.serve_forever()

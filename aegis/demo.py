@@ -55,6 +55,18 @@ def register() -> str:
     return str(app["gateway_key"])
 
 
+def history(key: str) -> None:
+    """An hour of made-up past traffic, marked simulated, so the anomaly page has a baseline to show."""
+    now, events = time.time(), []
+    for ago in range(60, 1, -1):
+        for n in range(90 if ago == 10 else 4 + ago % 3):
+            events.append({"decision": f"synthetic-{ago}-{n}", "ts": now - ago * 60, "client": f"synthetic{n % 7:02d}", "method": "GET",
+                           "route": "/api/status", "action": "ALLOW", "destination": "origin", "status": 200, "latency_ms": 1.0, "simulated": True})
+    for i in range(0, len(events), 500):
+        call(f"{API}/aegis/gateway/events", "POST", {"events": events[i:i + 500]}, {"Authorization": f"Bearer {key}"})
+    print(f"SYNTHETIC history: {len(events)} made-up events over the past hour, with one spike")
+
+
 def scenarios() -> None:
     def send(label: str, path: str, client: str, method: str = "GET", body: Any = None, headers: dict[str, str] | None = None) -> None:
         status, data = call(f"http://127.0.0.1:{GATE_PORT}{path}", method, body, {"X-Forwarded-For": client, **(headers or {})})
@@ -81,6 +93,7 @@ def main() -> None:
     a = ap.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # run the cleanup below
     key = register()
+    history(key)
     nova = subprocess.Popen([sys.executable, "-m", "aegis.nova", str(NOVA_PORT)])  # noqa: S603
     gateway = subprocess.Popen([sys.executable, "-m", "aegis.gateway", "--upstream", f"http://127.0.0.1:{NOVA_PORT}", "--control", API,  # noqa: S603
                                 "--listen", f"127.0.0.1:{GATE_PORT}", "--protect", "http://127.0.0.1:5433", "--trust-proxy", "--simulated"],

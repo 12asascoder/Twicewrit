@@ -3,11 +3,12 @@ gateway and the control plane's simulator give the same answer for the same inpu
 
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from typing import Any
 
-WEIGHTS = {"honeytoken": 95, "attack": 80, "trap": 80, "scanner": 75, "guessing": 65, "rate": 50, "burst": 30}
+WEIGHTS = {"honeytoken": 95, "attack": 80, "trap": 80, "scanner": 75, "guessing": 65, "rate": 50, "oversize": 50, "content_type": 50, "burst": 30}
 EXPLAIN = {
     "honeytoken": "presented a key that only the decoy ever handed out",
     "attack": "address matches an injection or path traversal pattern",
@@ -16,6 +17,8 @@ EXPLAIN = {
     "guessing": "repeated refused sign-ins",
     "rate": "more requests than the limit allows",
     "burst": "request rate close to the limit",
+    "oversize": "request body larger than the limit",
+    "content_type": "body of a type this application does not accept",
     "history": "earlier suspicious activity that has not yet expired",
     "blocked": "an administrator blocked this client",
     "rule": "matched a custom rule",
@@ -28,6 +31,9 @@ DEFAULT: dict[str, Any] = {
     "bands": {"monitor": 25, "verify": 50, "isolate": 75, "deny": 90},
     "decay_seconds": 900,
     "rotation": {"interval_seconds": 60, "paused": False},
+    "inspect_body": True,  # match attack patterns in request bodies too
+    "max_body_kb": 1000,  # the gateway itself never accepts more than this
+    "content_types": [],  # empty: any
     "rules": [],  # {name, path_prefix, method, action, priority, enabled, expires}
     "exclusions": [],  # {signal, path_prefix, expires}: narrow, and they always expire
 }
@@ -45,17 +51,25 @@ def validate(config: dict[str, Any]) -> dict[str, Any]:
     if not (isinstance(bands, dict) and set(bands) == set(DEFAULT["bands"]) and all(isinstance(v, int) for v in bands.values())
             and 0 < bands["monitor"] < bands["verify"] < bands["isolate"] < bands["deny"] <= 100):
         raise ValueError("bands must rise: 0 < monitor < verify < isolate < deny <= 100")
-    for key, low, high in (("rate_per_minute", 5, 100_000), ("failures_per_minute", 2, 1000), ("decay_seconds", 0, 86_400)):
+    for key, low, high in (("rate_per_minute", 5, 100_000), ("failures_per_minute", 2, 1000), ("decay_seconds", 0, 86_400), ("max_body_kb", 1, 1000)):
         if not isinstance(c[key], int) or not low <= c[key] <= high:
             raise ValueError(f"{key} must be between {low} and {high}")
+    if not isinstance(c["inspect_body"], bool):
+        raise ValueError("inspect_body must be true or false")
+    types = c["content_types"]
+    if not isinstance(types, list) or not all(isinstance(t, str) and re.fullmatch(r"[\w.+-]+/[\w.+-]+", t) for t in types):
+        raise ValueError("content_types is a list such as application/json")
+    c["content_types"] = [t.lower() for t in types]
+    if not isinstance(c["rules"], list) or not isinstance(c["exclusions"], list) or len(c["rules"]) + len(c["exclusions"]) > 100:
+        raise ValueError("at most 100 rules and exclusions")
     rotation = c["rotation"]
     if not isinstance(rotation, dict) or not isinstance(rotation.get("interval_seconds"), int) or not 10 <= rotation["interval_seconds"] <= 3600:
         raise ValueError("rotation interval must be 10 to 3600 seconds")
     for r in c["rules"]:
-        if not r.get("name") or not str(r.get("path_prefix", "")).startswith("/") or r.get("action") not in RULE_ACTIONS:
+        if not isinstance(r, dict) or not isinstance(r.get("priority", 100), int) or not r.get("name") or not str(r.get("path_prefix", "")).startswith("/") or r.get("action") not in RULE_ACTIONS:
             raise ValueError(f"each rule needs a name, a path prefix and one of {', '.join(RULE_ACTIONS)}")
     for x in c["exclusions"]:
-        if x.get("signal") not in WEIGHTS or x.get("signal") == "honeytoken" or not str(x.get("path_prefix", "")).startswith("/") or not x.get("expires"):
+        if not isinstance(x, dict) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(x.get("expires", ""))) or x.get("signal") not in WEIGHTS or x.get("signal") == "honeytoken" or not str(x.get("path_prefix", "")).startswith("/") :
             raise ValueError("an exclusion needs a signal (not honeytoken), a path prefix and an expiry date")
     return c
 

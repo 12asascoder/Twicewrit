@@ -14,7 +14,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.engine import Connection
 
-from aegis import policy
+from aegis import anomaly, policy
 from server.app import Member
 from server.db import database_url, engine, one, q, session
 
@@ -166,6 +166,28 @@ def overview(m: Member) -> dict[str, Any]:
         lifecycle = q(c, """select e.ts, e.kind, a.name as app from aegis_events e join aegis_apps a on a.id = e.app_id
             where e.company_id = :c and e.kind <> 'traffic' order by e.ts desc limit 20""", c=m.company_id)
     return {"totals": totals, "events": events, "lifecycle": lifecycle, "explain": policy.EXPLAIN}
+
+
+@router.get(BASE + "/anomalies")
+def anomalies(m: Member) -> list[dict[str, Any]]:
+    """Computed when asked, from the last 24 hours of events. Advisory: nothing is enforced from this."""
+    m.need("aegis.read")
+    out = []
+    with session(m.user.id) as c:
+        now = one(c, "select floor(extract(epoch from now()) / 60)::bigint as m")
+        assert now
+        for app in q(c, "select id, name from aegis_apps where company_id = :c order by name", c=m.company_id):
+            rows = q(c, """select floor(extract(epoch from ts) / 60)::bigint as minute, count(*) as requests, count(distinct client) as clients,
+                count(*) filter (where score >= 25) as suspicious, count(*) filter (where status >= 500) as errors, bool_or(simulated) as simulated
+                from aegis_events where app_id = :a and kind = 'traffic' and ts > now() - interval '24 hours' group by 1""", a=app["id"])
+            buckets = {int(r["minute"]): r for r in rows}
+            busy = q(c, """select client, count(*) as n from aegis_events where app_id = :a and kind = 'traffic'
+                and ts > now() - interval '1 hour' group by client""", a=app["id"])
+            out.append({"app": app["name"], "minutes_of_history": int(now["m"]) - min(buckets) if buckets else 0,
+                        "needed": anomaly.MIN_HISTORY, "simulated": any(r["simulated"] for r in rows),
+                        "unusual": [{**x, "at": datetime.fromtimestamp(x["minute"] * 60, UTC)} for x in anomaly.series(buckets, int(now["m"]))][::-1][:50],
+                        "clients": anomaly.outliers({r["client"]: int(r["n"]) for r in busy})[:10]})
+    return out
 
 
 @router.get(BASE + "/incidents")

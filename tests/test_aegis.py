@@ -4,16 +4,23 @@ from __future__ import annotations
 
 import http.client
 import io
+import random
+import shutil
+import socket
+import ssl
+import subprocess
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
 
-from aegis import policy
+from aegis import anomaly, policy
 from aegis.decoys import ROOT, SANDBOX, Pool
 from aegis.gateway import AegisGate, route
 from firewall import decoy
-from firewall.gate import make_server
+from firewall.gate import ATTACKS, Gate, make_server
 from tests.test_firewall import REAL, App, reached, serve
 from tests.test_platform import ALEX, ISHA, NORTH, SAM, api, as_, database, db, url  # noqa: F401  (fixtures)
 
@@ -173,3 +180,127 @@ def test_control_plane_end_to_end(api) -> None:  # noqa: F811
 
     assert api.delete(url(f"/aegis/apps/{app_id}"), headers=as_(ALEX)).status_code == 200
     assert api.get("/aegis/gateway/config", headers=key).status_code == 401
+
+
+# ---- stronger rules
+
+
+def test_bodies_size_and_type_are_judged() -> None:
+    gate = AegisGate("aegis_test", Pool([]))
+    gate.apply({"version": 1, "config": policy.validate({"max_body_kb": 1, "content_types": ["application/json"]})})
+
+    def found(body: bytes, kind: str = "application/json") -> list[str]:
+        return gate.signals("c", "/api", "", {"content-type": kind}, body)
+
+    assert found(b'{"q": "hello"}') == []
+    assert found(rb'{"q": "\u003cscript\u003ealert(1)"}') == ["attack"]  # JSON escapes do not hide it
+    assert found(b"q=union+select+1", "application/x-www-form-urlencoded") == ["attack", "content_type"]
+    assert found(b'"' + b"a" * 2000 + b'"') == ["oversize"]
+    assert found(b"[" * 100_000) == ["oversize"]  # deeply nested input is not a crash
+
+
+def test_attack_pattern_cannot_be_made_to_hang() -> None:
+    started = time.monotonic()
+    ATTACKS.search("union" + "/**/" * 5000 + "x")
+    assert ATTACKS.search("1 union/*a*/all/**/select 2")
+    assert time.monotonic() - started < 1
+
+
+# ---- TLS, streaming, WebSockets
+
+
+class Live(BaseHTTPRequestHandler):
+    """An application with a slow event stream and a WebSocket that echoes bytes."""
+
+    release = threading.Event()
+
+    def log_message(self, *a: Any) -> None: ...
+
+    def do_GET(self) -> None:
+        if self.headers.get("upgrade") == "websocket":
+            self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+            self.wfile.flush()
+            while data := self.rfile.read1(100):
+                self.wfile.write(data.upper())
+                self.wfile.flush()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("X-Seen", self.headers.get("upgrade") or "no-upgrade")
+        self.end_headers()
+        self.wfile.write(b"data: first\n\n")
+        self.wfile.flush()
+        self.release.wait(5)
+        self.wfile.write(b"data: second\n\n")
+
+
+@pytest.fixture
+def certificate(tmp_path):
+    if not shutil.which("openssl"):
+        pytest.skip("no openssl")
+    cert, key = tmp_path / "c.pem", tmp_path / "k.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext",
+                    "subjectAltName=DNS:localhost", "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+    return str(cert), str(key)
+
+
+def test_tls_streaming_and_websockets_pass_through(certificate) -> None:
+    Live.release.clear()
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Live)
+    server = make_server(("127.0.0.1", 0), f"http://127.0.0.1:{serve(upstream)}", Gate(), tls=certificate, log=io.StringIO())
+    port = serve(server)
+    trust = ssl.create_default_context(cafile=certificate[0])
+
+    def connect() -> ssl.SSLSocket:
+        return trust.wrap_socket(socket.create_connection(("127.0.0.1", port), timeout=5), server_hostname="localhost")
+
+    with connect() as s:
+        s.sendall(b"GET /events HTTP/1.1\r\nHost: x\r\nUpgrade: h2c\r\n\r\n")
+        got = b""
+        while b"first" not in got:  # arrives while the application is still holding the response open
+            got += s.recv(1000)
+        assert b"second" not in got and b"X-Seen: no-upgrade" in got
+        Live.release.set()
+        while chunk := s.recv(1000):
+            got += chunk
+        assert b"second" in got
+
+    handshake = b"GET /ws HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"
+    with connect() as s:
+        s.sendall(handshake)
+        assert s.recv(1000).startswith(b"HTTP/1.1 101")
+        for word in (b"hello", b"again"):
+            s.sendall(word)
+            assert s.recv(100) == word.upper()
+
+    with connect() as s:  # a flagged client is not upgraded
+        s.sendall(handshake.replace(b"/ws", b"/.env"))
+        assert b" 101 " not in s.recv(1000)
+
+
+# ---- anomalies (synthetic series: this shows the arithmetic, not real-world accuracy)
+
+
+def noise(minutes: int = 600) -> dict[int, dict[str, int]]:
+    rng = random.Random(7)
+    return {m: {"requests": rng.randint(40, 70), "suspicious": rng.randint(0, 2), "clients": rng.randint(8, 14), "errors": 0} for m in range(minutes)}
+
+
+def test_spikes_are_found_and_ordinary_noise_is_not() -> None:
+    quiet = noise()
+    assert anomaly.series(quiet, 600) == []
+    quiet[400] = {**quiet[400], "requests": 400, "suspicious": 40}
+    found = anomaly.series(quiet, 600)
+    assert {(f["minute"], f["metric"]) for f in found} == {(400, "requests"), (400, "suspicious")}
+    assert anomaly.series({m: quiet[400] for m in range(10)}, 10) == []  # too little history to judge
+
+
+def test_one_busy_client_stands_out() -> None:
+    clients = {f"c{i}": 10 + i % 3 for i in range(12)} | {"busy": 500}
+    assert [c["client"] for c in anomaly.outliers(clients)] == ["busy"]
+    assert anomaly.outliers({"only": 500, "one": 1}) == []
+
+
+def test_anomaly_endpoint_respects_roles(api) -> None:  # noqa: F811
+    assert api.get(url("/aegis/anomalies"), headers=as_(ALEX)).json() == []
+    assert api.get(url("/aegis/anomalies"), headers=as_(ISHA)).status_code == 403
