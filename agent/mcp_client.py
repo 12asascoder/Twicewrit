@@ -1,13 +1,10 @@
 """MCP transports.
 
-* ``GatewayClient`` - the real thing: OpenAI Agents SDK ``MCPServerStreamableHttp``
-  talking to Graftcode Gateway's ``/mcp`` endpoint. The async MCP session runs on a
-  private event loop thread so the (synchronous, deterministic) VEP core can call it.
-* ``InProcessTransport`` - offline stand-in used by tests, replay and keyless runs. It
-  derives tool schemas from the backend's signatures with ``inspect`` (the same source
-  gg uses), so there is still zero hand-written tool definition anywhere.
+* ``McpHttpTransport`` - a Streamable HTTP MCP server (ours, or Graftcode gg).
+* ``FailoverTransport`` - ours first, Graftcode gg only when ours is unreachable.
+* ``InProcessTransport`` - no server: used by tests, replay and keyless runs.
 
-Both expose: ``list_tools() -> [{name, description, inputSchema}]`` and
+All expose: ``list_tools() -> [{name, description, inputSchema}]`` and
 ``call(tool_name, args) -> envelope dict``.
 """
 
@@ -18,12 +15,15 @@ import inspect
 import json
 import os
 import re
-import threading
+import sys
 import types
 import typing
-from collections.abc import Coroutine
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, TypeVar
+
+from vep import ToolCatalog
+from vep.contracts import REGISTRY
 
 T = TypeVar("T")
 
@@ -56,51 +56,93 @@ def parse_envelope(texts: list[str]) -> dict[str, Any]:
     return v
 
 
-# --------------------------------------------------------------------------- live gateway
+# --------------------------------------------------------------------------- MCP over HTTP
 
 
-class GatewayClient:
+class McpHttpTransport:
+    """Any Streamable HTTP MCP server: ours (backend/server.py) or Graftcode gg.
+    ponytail: one session per call; pool sessions if latency ever matters."""
+
     def __init__(self, url: str, token: str | None = None, timeout: float = 30.0) -> None:
-        from agents.mcp import MCPServerStreamableHttp
+        self.url, self.token, self.timeout = url, token, timeout
 
-        self.url = url
-        self._loop = asyncio.new_event_loop()
-        self._thread = threading.Thread(target=self._loop.run_forever, name="mcp-loop", daemon=True)
-        self._thread.start()
-        params: dict[str, Any] = {"url": url}
-        if token:
-            # gg documents no auth for /mcp; this header is for a reverse proxy you put in front.
-            params["headers"] = {"Authorization": f"Bearer {token}"}
-        self._server = MCPServerStreamableHttp(
-            params=params,  # type: ignore[arg-type]
-            name="graftcode-gateway",
-            cache_tools_list=True,
-            client_session_timeout_seconds=timeout,
-        )
-        self._run(self._server.connect())
+    def _run(self, fn: Callable[[Any], Awaitable[T]]) -> T:
+        import httpx2
+        from mcp.client import Client
+        from mcp.client.streamable_http import streamable_http_client
 
-    def _run(self, coro: Coroutine[Any, Any, T]) -> T:
-        return asyncio.run_coroutine_threadsafe(coro, self._loop).result()
+        async def go() -> T:
+            headers = {"Authorization": f"Bearer {self.token}"} if self.token else None
+            async with httpx2.AsyncClient(headers=headers, timeout=self.timeout) as http:
+                async with Client(streamable_http_client(self.url, http_client=http)) as client:
+                    return await fn(client)
+
+        return asyncio.run(go())
 
     def list_tools(self) -> list[dict[str, Any]]:
-        tools = self._run(self._server.list_tools())
-        return [{"name": t.name, "description": t.description or "", "inputSchema": t.inputSchema} for t in tools]
+        res = self._run(lambda c: c.list_tools())
+        return [{"name": t.name, "description": t.description or "", "inputSchema": t.input_schema} for t in res.tools]
 
     def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
         try:
-            res = self._run(self._server.call_tool(tool, args))
+            res = self._run(lambda c: c.call_tool(tool, args))
         except Exception as e:  # transport failure must surface, never pass silently
             return {"ok": False, "error": {"code": "TRANSPORT_ERROR", "message": redact(f"{type(e).__name__}: {e}")}}
         texts = [str(getattr(c, "text", "")) for c in res.content if getattr(c, "type", "") == "text"]
-        if getattr(res, "isError", False):
+        if res.is_error:
             return {"ok": False, "error": {"code": "MCP_ERROR", "message": redact(" ".join(texts)[:500])}}
         return parse_envelope(texts)
 
-    def close(self) -> None:
-        try:
-            self._run(self._server.cleanup())
-        finally:
-            self._loop.call_soon_threadsafe(self._loop.stop)
+
+# --------------------------------------------------------------------------- failover
+
+
+class FailoverTransport:
+    """Primary first, backups only when the transport itself fails. Business errors are
+    answers, not failures. A write is re-sent to a backup only if re-sending is harmless
+    (dry run, or an idempotency key the shared database de-duplicates)."""
+
+    def __init__(self, backends: list[tuple[str, Any]]) -> None:
+        self.backends = backends
+        self._catalogs: dict[str, ToolCatalog] = {}
+
+    def _warn(self, name: str, why: str) -> None:
+        print(f"WARNING: MCP backend {name!r} failed: {redact(why)}", file=sys.stderr)
+
+    def _catalog(self, name: str, transport: Any) -> ToolCatalog:
+        if name not in self._catalogs:
+            self._catalogs[name] = ToolCatalog.discover(transport)
+        return self._catalogs[name]
+
+    def list_tools(self) -> list[dict[str, Any]]:
+        errors = []
+        for name, t in self.backends:
+            try:
+                cat = self._catalog(name, t)
+            except Exception as e:
+                self._warn(name, f"{type(e).__name__}: {e}")
+                errors.append(f"{name}: {e}")
+                continue
+            return [{**cat.by_method[m], "name": m} for m in cat.methods()]  # stable names across backends
+        raise ConnectionError(redact("every MCP backend failed: " + "; ".join(errors)))
+
+    def call(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+        contract = REGISTRY.get(tool)
+        resend_safe = (contract is not None and not contract.mutates) or args.get("dry_run") is True or bool(args.get("idempotency_key"))
+        env: dict[str, Any] = {"ok": False, "error": {"code": "TRANSPORT_ERROR", "message": "no MCP backend reachable"}}
+        for name, t in self.backends:
+            try:
+                real = self._catalog(name, t).tool_name(tool)
+            except Exception as e:  # nothing was sent, so trying the next backend is always safe
+                self._warn(name, f"{type(e).__name__}: {e}")
+                continue
+            env = t.call(real, args)
+            if (env.get("error") or {}).get("code") != "TRANSPORT_ERROR":
+                return env
+            self._warn(name, str(env["error"].get("message")))
+            if not resend_safe:
+                return env
+        return env
 
 
 # --------------------------------------------------------------------------- in-process
@@ -180,9 +222,14 @@ class InProcessTransport:
 
 
 def make_transport(mode: str | None = None) -> Any:
-    """``gateway`` (default when GG_MCP_URL is set) or ``inprocess``."""
-    mode = mode or ("gateway" if os.environ.get("GG_MCP_URL") else "inprocess")
-    if mode == "gateway":
-        url = os.environ.get("GG_MCP_URL", "http://localhost:8080/mcp")
-        return GatewayClient(url, token=os.environ.get("MCP_AUTH_TOKEN") or None)
-    return InProcessTransport(os.environ.get("HELPDESK_DB_PATH"))
+    """``mcp``: our server, with Graftcode gg as backup when GG_MCP_URL is set.
+    ``inprocess``: no server. Default: ``mcp`` if either URL is set."""
+    ours, gg = os.environ.get("VEP_MCP_URL"), os.environ.get("GG_MCP_URL")
+    mode = mode or ("mcp" if ours or gg else "inprocess")
+    if mode == "inprocess":
+        return InProcessTransport(os.environ.get("HELPDESK_DB_PATH"))
+    token = os.environ.get("MCP_AUTH_TOKEN") or None
+    backends = [("own", McpHttpTransport(ours or "http://127.0.0.1:8090/mcp", token))]
+    if gg:
+        backends.append(("graftcode", McpHttpTransport(gg, token)))
+    return FailoverTransport(backends)

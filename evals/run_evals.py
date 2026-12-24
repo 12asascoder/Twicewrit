@@ -93,7 +93,7 @@ def run_one(scn: dict[str, Any], mode: str, rep: int, transport_mode: str | None
     try:
         before = snapshot(transport)
         task_id = f"eval-{scn['id']}-{mode}-{rep}-{int(time.time() * 1000) % 10**8}"
-        out, _ = asyncio.run(run_task(scn["request"], mode=mode, transport=transport, task_id=task_id, config=config))
+        out, _ = run_task(scn["request"], mode=mode, transport=transport, task_id=task_id, config=config)
         if scn.get("resend_commits"):
             resend(transport, out, REPO_ROOT / config["ledger"]["path"])
         after = snapshot(transport)
