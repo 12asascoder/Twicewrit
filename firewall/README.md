@@ -38,10 +38,10 @@ discarded. Every catch is one JSON line on standard output.
   Run `--monitor` on real traffic first, and list your own addresses in `--allow`.
 - Flags are per address, so one bad machine behind an office network flags the whole office.
 - Make the application reachable **only** through this proxy (bind it to localhost or a private network).
-- Terminate TLS in front of it. Behind such a proxy, add `--trust-proxy`, or every visitor looks like
+- Serve it over HTTPS with `--cert` and `--key`, or terminate TLS in front of it. Behind such a proxy, add `--trust-proxy`, or every visitor looks like
   the proxy and one attack diverts everyone.
 - Request bodies are not inspected unless you pass `--inspect-body`: ticket text often quotes code.
 - Matching is by pattern, so a careful attacker can get past it. Keep authentication, permissions,
   row level security and updates in place; this is an extra layer, not a replacement.
-- Not included: DDoS protection, packet filtering, streaming or websockets, and sharing flags between
+- Not included: DDoS protection, packet filtering, inspection of WebSocket messages, and sharing flags between
   several copies. Flags are held in memory, so a restart clears them.

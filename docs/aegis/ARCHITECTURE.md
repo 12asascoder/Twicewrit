@@ -12,6 +12,16 @@ make aegis-demo   # terminal 4: NOVA app, its gateway, labelled test traffic
 
 Then open http://localhost:3000, choose **Try the demo**, and open **AEGIS** in Acme Technologies.
 
+## HTTPS
+
+Both gateways take `--cert` and `--key`. For a local test certificate:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout data/aegis/key.pem -out data/aegis/cert.pem
+```
+
+Use a certificate from a real authority for anything public. Renewal is not automated: restart the gateway with the new files.
+
 ## Pieces
 
 | Plane | Code | Does |
@@ -21,6 +31,7 @@ Then open http://localhost:3000, choose **Try the demo**, and open **AEGIS** in 
 | Deception | `aegis/decoys.py`, `aegis/twin.py`, `firewall/decoy.py` | pool of sandboxed decoy processes, rotation, replacement |
 | Control | `server/aegis_api.py`, migration `0003` | applications, versioned policy, simulate, rollback, incidents, blocks, audit |
 | Sign-in | `localauth/` | separate process and SQLite file |
+| Anomalies | `aegis/anomaly.py` | advisory baselines computed from stored events |
 | View | `web/components/Aegis.tsx` | command center, traffic, protection, incidents, audit |
 
 ```mermaid

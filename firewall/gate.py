@@ -3,7 +3,7 @@
     python -m firewall.gate --upstream http://127.0.0.1:8000 --listen 127.0.0.1:8080
 
 A client that trips any layer is flagged for a while. Flagged clients are answered by
-decoy.py and never reach the application. Put TLS in front, and make the application
+decoy.py and never reach the application. Use --cert/--key (or TLS in front), and make the application
 reachable only through this process, or it protects nothing.
 """
 

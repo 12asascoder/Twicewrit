@@ -12,14 +12,18 @@ This is a working local slice of the AEGIS specification, not the whole of it. *
 - Dashboard: counts, 3D topology from gateway-reported state, traffic, policy editor, incidents, audit
 - Separate local sign-in; sample data belongs to the demo account
 - NOVA demo application and labelled test scenarios
+- Gateway TLS (1.2 or newer), streamed responses and server-sent events, WebSocket pass-through
+- Request body inspection (JSON escapes and form encoding undone), body size and content-type limits, rule and exclusion editor
+- Statistical anomaly detection per application and client, advisory only
 
 ## Partly built
 
 | Area | Have | Missing |
 |---|---|---|
-| Gateway | HTTP/1.1 proxy, size limits, ambiguous-framing rejection | TLS, HTTP/2, WebSockets, streaming, gRPC, health checks, failover, circuit breakers |
-| WAF | URL patterns, scanners, traps | OWASP CRS, Coraza, body and schema inspection by default |
-| Policy editor | mode, limits, bands, rotation in the UI | rules and exclusions only through the API; no approval step, no drag and drop |
+| Gateway | HTTP/1.1 with TLS, streaming, WebSockets, size limits, ambiguous-framing rejection | HTTP/2, gRPC, certificate renewal, health checks, failover, circuit breakers, WebSocket frame inspection |
+| WAF | URL and body patterns, scanners, traps, size and type limits | OWASP CRS, Coraza, schema validation, compressed or multipart file inspection |
+| Policy editor | mode, limits, bands, rotation, detection, rules, exclusions | approval step, drag and drop, conditions beyond path and method |
+| Anomaly detection | median and deviation baselines, tested on synthetic series | seasonality, trained models, drift monitoring, accuracy on real traffic |
 | Sign-in | email and password, lockout, local reset | OAuth, passkeys, MFA, session revocation (tokens last 8 hours), email verification |
 | Roles | Twicewrit's owner, admin, IT manager, auditor | the separate security roles in the specification |
 | Digital twin | decoy instances and topology | dependency graph, what-if simulation |
@@ -29,7 +33,7 @@ This is a working local slice of the AEGIS specification, not the whole of it. *
 
 ## Not built
 
-Behavioural ML and model evaluation, security copilot, automated containment playbooks, domain verification, alerts and notifications, reports for AEGIS, API keys and service accounts, mTLS and workload identity, Kubernetes, Helm, Terraform, network policies, runtime security (needs Linux), OpenTelemetry, Prometheus, Grafana, ClickHouse, NATS, most of the documents the specification lists.
+Trained behavioural models and their evaluation, security copilot, automated containment playbooks, domain verification, alerts and notifications, reports for AEGIS, API keys and service accounts, mTLS and workload identity, Kubernetes, Helm, Terraform, network policies, runtime security (needs Linux), OpenTelemetry, Prometheus, Grafana, ClickHouse, NATS, most of the documents the specification lists.
 
 ## Measured
 
@@ -37,10 +41,10 @@ Behavioural ML and model evaluation, security copilot, automated containment pla
 
 | Path | Concurrency | p50 ms | p95 ms | p99 ms | requests/s |
 |---|---|---|---|---|---|
-| Direct | 1 | 0.21 | 0.28 | 0.38 | 4273 |
-| Gateway | 1 | 0.50 | 0.63 | 0.93 | 1865 |
-| Direct | 16 | 2.10 | 2.42 | 5.87 | 7041 |
-| Gateway | 16 | 6.91 | 9.69 | 18.77 | 2177 |
+| Direct | 1 | 0.21 | 0.27 | 0.37 | 4342 |
+| Gateway | 1 | 0.49 | 0.63 | 0.79 | 1943 |
+| Direct | 16 | 2.33 | 3.87 | 12.16 | 5873 |
+| Gateway | 16 | 7.05 | 8.98 | 12.73 | 2214 |
 
 The 10 ms p95 overhead target is met for this workload only. Availability, false-positive rate and recovery time have not been measured.
 
