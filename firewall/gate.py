@@ -36,6 +36,9 @@ ATTACKS = re.compile(r"(?i)\.\./|\.\.\\|/etc/passwd|union(\s|/\*.*?\*/)+(all\s+)
 SCANNERS = re.compile(r"(?i)sqlmap|nikto|nmap|masscan|zgrab|nuclei|dirbuster|gobuster|wpscan|acunetix")
 
 
+Answer = tuple[int, list[tuple[str, str]], bytes]
+
+
 @dataclass
 class Policy:
     rate: int = 120  # requests per window
@@ -54,6 +57,8 @@ class Gate:
     clock: Any = time.monotonic
 
     def __post_init__(self) -> None:
+        self.log: Any = sys.stdout
+        self.log_lock = threading.Lock()
         self.lock = threading.Lock()
         self.hits: dict[str, deque[float]] = defaultdict(deque)
         self.fails: dict[str, deque[float]] = defaultdict(deque)
@@ -101,6 +106,23 @@ class Gate:
         self.flag(client, layer)
         return layer
 
+    def act(self, client: str, method: str, path: str, query: str, headers: dict[str, str], body: bytes) -> tuple[Answer | None, Any]:
+        """(answer, context). No answer means: forward to the application. Extension point for AEGIS."""
+        layer = self.judge(client, path, query, headers, body)
+        if not layer:
+            return None, None
+        with self.log_lock:
+            print(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "client": client, "layer": layer,
+                              "method": method, "path": path[:200], "monitor": self.policy.monitor}), file=self.log, flush=True)
+        if self.policy.monitor:
+            return None, None
+        time.sleep(0.5 if layer in ("rate", "guessing") else 0)  # tarpit
+        status, extra, payload = decoy.respond(layer, self.secret, client, path, method)
+        return (status, list(extra.items()), payload), None
+
+    def forwarded(self, context: Any, status: int, ms: float) -> None:
+        """Called with the application's answer to a forwarded request."""
+
     def answered(self, client: str, status: int) -> None:
         if status in (401, 403) and client not in self.policy.allow:
             with self.lock:
@@ -111,8 +133,7 @@ class Gate:
 
 def make_server(listen: tuple[str, int], upstream: str, gate: Gate, *, trust_proxy: bool = False, log: Any = None) -> ThreadingHTTPServer:
     target = urlsplit(upstream)
-    out = log or sys.stdout
-    out_lock = threading.Lock()
+    gate.log = log or sys.stdout
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 10  # slow senders are cut off
@@ -156,24 +177,20 @@ def make_server(listen: tuple[str, int], upstream: str, gate: Gate, *, trust_pro
             if not self.path.startswith("/"):
                 return self.send(400, [], b"")
             headers = {k.lower(): v for k, v in self.headers.items()}
-            layer = gate.judge(client, url.path, url.query, headers, body)
-            if layer:
-                with out_lock:
-                    print(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "client": client, "layer": layer,
-                                      "method": self.command, "path": url.path[:200], "monitor": gate.policy.monitor}), file=out, flush=True)
-                if not gate.policy.monitor:
-                    time.sleep(0.5 if layer in ("rate", "guessing") else 0)  # tarpit
-                    status, extra, payload = decoy.respond(layer, gate.secret, client, url.path, self.command)
-                    return self.send(status, list(extra.items()), payload)
+            answer, context = gate.act(client, self.command, url.path, url.query, headers, body)
+            if answer:
+                return self.send(*answer)
             forward = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
             forward["X-Forwarded-For"] = client
             conn_type = http.client.HTTPSConnection if target.scheme == "https" else http.client.HTTPConnection
             conn = conn_type(target.hostname or "", target.port, timeout=60)
+            started = time.perf_counter()
             try:
                 conn.request(self.command, self.path, body=body or None, headers=forward)
                 res = conn.getresponse()
                 payload = res.read()  # ponytail: buffers the whole answer; no streaming or websockets
                 gate.answered(client, res.status)
+                gate.forwarded(context, res.status, (time.perf_counter() - started) * 1000)
                 self.send(res.status, [(k, v) for k, v in res.getheaders() if k.lower() not in HOP | {"server", "date"}], payload)
             except OSError:
                 self.send(502, [], b"")
