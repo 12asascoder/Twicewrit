@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { expect, Page, test } from "@playwright/test";
 
 async function signIn(page: Page) {
@@ -111,4 +112,54 @@ test("local account starts empty, AEGIS opens for the demo owner", async ({ page
     await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
   }
   await expect(page.getByRole("heading", { name: "Topology" })).toBeVisible();
+});
+
+// RFC 6238, so the test can play the part of the authenticator app
+function totp(secret: string, offset = 0) {
+  const bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + offset));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+test("authenticator codes and a passkey protect a local account", async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const email = `mfa${Date.now()}@example.com`, password = "local-test-password-1";
+  const panel = (title: string) => page.locator("section.panel", { has: page.getByRole("heading", { name: title }) });
+  const fill = async () => { await page.getByLabel("Email").fill(email); await page.getByLabel("Password").fill(password); };
+
+  await page.goto("/signup");
+  await fill();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).not.toHaveURL(/\/signup$/);
+  await page.goto("/account");
+
+  await panel("Passkeys").getByLabel("Your password").fill(password);
+  await panel("Passkeys").getByRole("button", { name: "Add passkey" }).click();
+  await expect(panel("Passkeys").getByRole("button", { name: "Remove" })).toBeVisible();
+
+  const codes = panel("Authenticator codes");
+  await codes.getByLabel("Your password").fill(password);
+  await codes.getByRole("button", { name: "Set up" }).click();
+  const secret = (await page.getByTestId("secret").textContent())!;
+  await codes.getByLabel("Code from the app").fill(totp(secret));
+  await codes.getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByTestId("recovery")).toBeVisible();
+
+  await panel("Sessions").getByRole("button", { name: "Sign out everywhere" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await fill();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Authenticator or recovery code").fill(totp(secret, 1));
+  await page.getByRole("button", { name: "Verify" }).click();
+  await expect(page).not.toHaveURL(/\/login$/);
+
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+  await expect(page).not.toHaveURL(/\/login$/);
 });

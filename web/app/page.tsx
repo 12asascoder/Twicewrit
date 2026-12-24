@@ -1,8 +1,14 @@
 import Link from "next/link";
-import { ThemeToggle } from "@/components/ui";
+import { Brand } from "@/components/Brand";
+import { Engine, ThemeToggle } from "@/components/ui";
+import e from "./entry.module.css";
 import s from "./landing.module.css";
 
-const STEPS = ["Contract check", "Second opinion", "Dry run", "Approval", "Commit", "Verify", "Ledger entry"];
+const CARDS: [string, string][] = [
+  ["Checked twice", "Each change the assistant makes is verified before it counts."],
+  ["Approved when it matters", "Sensitive actions wait for a person to say yes."],
+  ["Written to a ledger", "Every change leaves a record your team can read back."],
+];
 const REASONS: [string, string][] = [
   ["Every AI change is checked before it happens", "The assistant proposes, then contracts check the request, a dry run shows what would change, and risky changes wait for a person. Nothing is written until those pass."],
   ["And checked again after", "The result is compared with what was promised. If it does not match, the change is undone and the record says so."],
@@ -18,13 +24,6 @@ const QUESTIONS: [string, string][] = [
   ["Is it ready for production?", "Not yet. It has automated tests and local measurements, but no independent security review or production load testing."],
 ];
 
-const Mark = () => (
-  <svg viewBox="0 0 36 36" className={s.mark} aria-hidden="true">
-    <defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#9fe0f5" /><stop offset="1" stopColor="#8f9bf7" /></linearGradient></defs>
-    {[24, 18, 12].map((y) => <path key={y} fill="url(#m)" stroke="var(--paper)" strokeWidth="1.6" d={`M0 ${y} 18 ${y + 10} 36 ${y} 18 ${y - 10}Z`} />)}
-  </svg>
-);
-
 const List = ({ items }: { items: [string, string][] }) => (
   <div>{items.map(([q, a], i) => <details key={q} className={s.row} name={items[0][0]} open={i === 0}><summary>{q}</summary><p>{a}</p></details>)}</div>
 );
@@ -32,28 +31,31 @@ const List = ({ items }: { items: [string, string][] }) => (
 export default function Page() {
   return (
     <div className={s.page}>
-      <nav className={s.nav}>
-        <b className={s.brand}>Twicewrit</b>
-        <div><ThemeToggle /><Link href="/login" className={`${s.pill} ${s.dark}`}>Open Twicewrit</Link></div>
-      </nav>
-
-      <div className={s.hero}>
-        <h1><span>Meet</span><span><Mark />Twicewrit</span></h1>
-        <p>An IT service desk where an AI assistant does the work, and every change it makes is checked twice, approved when it matters and written to a ledger.</p>
-        <div className={s.actions}>
-          <Link href="/signup" className={`${s.pill} ${s.dark}`}>Create a local account</Link>
-          <Link href="/login" className={`${s.pill} ${s.light}`}>Try the demo</Link>
+      <div className={`${e.entry} ${e.top}`}>
+        <div className={e.navline}>
+          <nav className={`${e.wrap} ${e.bar}`} style={{ position: "static", transform: "none", border: 0, background: "none", borderRadius: 0, padding: 0 }}>
+            <Brand />
+            <div className={e.right}><ThemeToggle /><Link href="/login" className="link">Sign in</Link></div>
+          </nav>
         </div>
-        <figure className={s.stage}>
-          <div className={s.note}><b>Request</b>Assign ticket T-0001 to the network engineer on duty.</div>
-          <div className={s.screen}>
-            {STEPS.map((step, i) => <div key={step} style={{ animationDelay: `${i * 0.5}s` }}><i />{step}</div>)}
+        <div className={`${e.wrap} ${e.hero}`}>
+          <div>
+            <h1>Meet Twicewrit.</h1>
+            <h2>Every change, checked twice.</h2>
+            <p>An IT service desk where an AI assistant does the work, and every change it makes is checked twice, approved when it matters and written to a ledger.</p>
+            <div className={e.actions}>
+              <Link href="/signup" className={e.primary}>Create a local account</Link>
+              <Link href="/login" className={e.outline}>Try the demo</Link>
+            </div>
           </div>
-          <figcaption>Illustration of the pipeline, not live data.</figcaption>
-        </figure>
+          <div className={e.picture}><Engine /></div>
+        </div>
+        <div className={e.cardsBand}>
+          <div className={`${e.wrap} ${e.cards}`}>
+            {CARDS.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}
+          </div>
+        </div>
       </div>
-
-      <div className={s.ticker} aria-hidden="true"><div>{[...STEPS, ...STEPS, ...STEPS, ...STEPS].map((step, i) => <span key={i}>{step}</span>)}</div></div>
 
       <section className={s.tint}>
         <h2>Trust what your AI changes</h2>

@@ -6,36 +6,9 @@
 .page h2 { font-size: clamp(38px, 5vw, 66px); text-align: center; margin: 0 0 36px; }
 .page section { padding: 110px max(24px, calc((100vw - 1100px) / 2)); }
 
-.page .nav { position: sticky; top: 0; left: 0; transform: none; border: 0; border-radius: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; background: var(--paper); }
-.nav div { display: flex; gap: 12px; align-items: center; }
-.brand { font-size: 22px; letter-spacing: -.03em; }
 .pill { display: inline-flex; justify-content: center; border-radius: 999px; padding: 14px 28px; font-weight: 500; border: 1px solid var(--line); }
-.nav .pill { padding: 10px 20px; }
 .page .dark { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .page .light { background: var(--paper); color: var(--ink); box-shadow: 0 4px 18px #0000000f; }
-
-.hero { padding: 6vh 28px 0; }
-.hero h1 { font-size: clamp(64px, 13vw, 196px); line-height: 1.02; margin: 0 0 36px; }
-.hero h1 span { display: flex; align-items: center; gap: .18em; color: var(--ink); }
-.mark { width: .72em; height: .72em; flex: none; }
-.hero > p { max-width: 900px; font-size: 20px; margin: 0 0 40px; }
-.actions { display: flex; gap: 14px; flex-wrap: wrap; }
-
-.stage { position: relative; max-width: 940px; margin: 90px auto 0; padding: 70px 0 30px; }
-.stage::before { content: ""; position: absolute; inset: 0 18% 30%; border-radius: 14px; background: radial-gradient(ellipse at 50% 40%, #b9e4fb, #e4f3fd 70%); }
-:global(:root[data-theme="dark"]) .stage::before { opacity: .22; }
-.screen { position: relative; margin-left: 24%; background: #0d0f12; border-radius: 12px; padding: 30px 34px 30px clamp(34px, 12vw, 150px); box-shadow: 0 30px 70px #00000038; }
-.screen div { display: flex; align-items: center; gap: 14px; padding: 11px 0; color: #e8eaf0; border-bottom: 1px solid #1e2127; animation: arrive .5s both; }
-.screen i { width: 9px; height: 9px; border-radius: 50%; background: #32d583; }
-.note { position: absolute; z-index: 1; left: 2%; top: 110px; width: min(330px, 60%); background: #fff; color: #222; border-radius: 10px; padding: 22px; box-shadow: 0 20px 50px #00000030; }
-.note b { display: block; font-family: var(--serif); margin-bottom: 8px; }
-.stage figcaption { text-align: right; font-size: 13px; color: var(--soft); margin-top: 12px; }
-@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
-
-.ticker { overflow: hidden; padding: 70px 0; white-space: nowrap; mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); }
-.ticker div { display: inline-block; animation: slide 40s linear infinite; }
-.ticker span { font-family: var(--serif); font-size: 26px; margin: 0 34px; }
-@keyframes slide { to { transform: translateX(-50%); } }
 
 .tint { background: var(--tint); }
 .wide { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 40px; }

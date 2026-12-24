@@ -78,6 +78,7 @@ export function Shell({ companyId, view }: { companyId: string; view: string }) 
             <Link className={`item ${view === route ? "on" : ""}`} href={`/w/${company.id}/${route}`}><Icon name={icon} />{label}</Link>
           </span>
         ))}
+        <Link className="item" href="/account"><Icon name="settings" />Account security</Link>
         <button className="item user" style={{ display: "flex" }} onClick={async () => { await signOut(); client.clear(); router.push("/login"); }}>
           <span className="avatar">{name.split(/\s|@/).map((x) => x[0]).slice(0, 2).join("").toUpperCase()}</span>
           <span>{name}<small>{company.role.replace("_", " ")} · Sign out</small></span>

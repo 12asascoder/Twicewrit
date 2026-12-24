@@ -17,13 +17,22 @@ export async function token(): Promise<string | null> {
   return (await supabase?.auth.getSession())?.data.session?.access_token ?? null;
 }
 
-export async function localSignIn(path: "login" | "signup" | "demo", body?: unknown) {
-  const res = await fetch(`${AUTH}/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
-    .catch(() => { throw new Error("The sign-in service is not running (make auth)."); });
+const keep = (t: string) => sessionStorage.setItem(LOCAL, t);
+
+/** Calls the local sign-in service. A returned token becomes the current session. */
+export async function authCall<T = any>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
+  const t = sessionStorage.getItem(LOCAL);
+  const res = await fetch(AUTH + path, {
+    method, body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { "Content-Type": "application/json", ...(t && { Authorization: `Bearer ${t}` }) },
+  }).catch(() => { throw new Error("The sign-in service is not running (make auth)."); });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check your email and password.");
-  sessionStorage.setItem(LOCAL, data.token);
+  if (!res.ok) throw new ApiError(res.status, typeof data.detail === "string" ? data.detail : "Check what you entered.");
+  if (data.token) keep(data.token);
+  return data;
 }
+
+export const localSignIn = (path: "login" | "signup" | "demo", body?: unknown) => authCall<{ mfa_required?: boolean }>(`/${path}`, body ?? {});
 
 export async function signOut() {
   sessionStorage.removeItem(LOCAL);
