@@ -48,6 +48,20 @@ def tcode(n: int) -> str:
     return f"T-{n:04d}"
 
 
+def changes(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
+    out = []
+    for table in ("engineers", "tickets", "comments", "oncall_slots"):
+        old = {r["id"]: r for r in before[table]}
+        new = {r["id"]: r for r in after[table]}
+        if set(old) - set(new) or (table != "tickets" and any(old[k] != new[k] for k in old)):
+            raise RuntimeError(f"unmapped change to {table}")  # no tool deletes or edits these
+        for key, row in new.items():
+            changed = {f: [old.get(key, {}).get(f), v] for f, v in row.items() if f != "id" and old.get(key, {}).get(f) != v}
+            if changed:
+                out.append({"op": "update" if key in old else "insert", "table": table, "key": key, "changes": changed})
+    return out
+
+
 class TenantTransport:
     def __init__(self, company_id: str, user_id: str) -> None:
         self.company_id, self.user_id = company_id, user_id
@@ -66,6 +80,8 @@ class TenantTransport:
             path = Path(tmp) / "tenant.db"
             key = args.get("idempotency_key")
             self._load(c, path, key)
+            with sqlite_db.connect(path) as db:
+                before = sqlite_db.dump_state(db)
             token = sqlite_db.DB_OVERRIDE.set(path)
             try:
                 env = parse_envelope([fn(**args)])
@@ -74,7 +90,10 @@ class TenantTransport:
             finally:
                 sqlite_db.DB_OVERRIDE.reset(token)
             if env.get("ok") and env.get("dry_run") is False and not env.get("idempotent_replay"):
-                self._save(c, tool, env.get("diff") or [])
+                # persist what the backend DID, not what it reported: an unreported change must reach
+                # Postgres so the oracle and postconditions can see it and compensate
+                with sqlite_db.connect(path) as db:
+                    self._save(c, tool, changes(before, sqlite_db.dump_state(db)))
                 if key:
                     with sqlite_db.connect(path) as s:
                         r = s.execute("select * from idempotency where key = ?", (key,)).fetchone()
@@ -137,7 +156,7 @@ class TenantTransport:
                 assert t
                 # internal notes are not loaded into the tool view, so number from the real table
                 q(c, """insert into ticket_comments (company_id, ticket_id, number, author, body)
-                        values (:c, :t, greatest(:n, (select coalesce(max(number), 0) + 1 from ticket_comments where company_id = :c)), :a, :b)""",
+                        values (:c, :t, greatest(:n, tw_next_comment(:c)), :a, :b)""",
                   c=cid, t=t["id"], n=d["key"], a=new["author"], b=new["body"])
                 q(c, "update tickets set lock_version = lock_version + 1, updated_at = now() where id = :id", id=t["id"])
                 self._history(c, t["id"], f"Comment by {new['author']}")

@@ -14,7 +14,7 @@ from sqlalchemy.engine import Connection
 
 
 def database_url() -> str:
-    url = os.environ.get("DATABASE_URL", "postgresql:///twicewrit")
+    url = os.environ.get("DATABASE_URL", "postgresql://localhost:5433/twicewrit")
     return url.replace("postgresql://", "postgresql+psycopg://", 1).replace("postgres://", "postgresql+psycopg://", 1)
 
 
@@ -31,11 +31,11 @@ def session(user_id: str) -> Iterator[Connection]:
         yield c
 
 
-def q(c: Connection, sql: str, **params: Any) -> list[dict[str, Any]]:
+def q(c: Connection, sql: str, /, **params: Any) -> list[dict[str, Any]]:
     res = c.execute(text(sql), params)
     return [dict(r) for r in res.mappings()] if res.returns_rows else []
 
 
-def one(c: Connection, sql: str, **params: Any) -> dict[str, Any] | None:
+def one(c: Connection, sql: str, /, **params: Any) -> dict[str, Any] | None:
     rows = q(c, sql, **params)
     return rows[0] if rows else None

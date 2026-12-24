@@ -16,3 +16,5 @@ html/
 .DS_Store
 training/data/
 training/adapters/
+data/pg/
+data/pg.log

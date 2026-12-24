@@ -32,7 +32,7 @@ create table tickets (id uuid primary key default gen_random_uuid(), company_id 
   ai_classification jsonb, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
   unique (company_id, number), unique (company_id, id),
   foreign key (company_id, department_id) references departments (company_id, id),
-  foreign key (company_id, assignee_id) references company_members (company_id, id));
+  foreign key (company_id, assignee_id) references company_members (company_id, id) deferrable initially deferred);
 create index on tickets (company_id, status, priority);
 create table ticket_comments (id uuid primary key default gen_random_uuid(), company_id uuid not null, ticket_id uuid not null, number int not null,
   author text not null, body text not null, internal boolean not null default false, created_at timestamptz not null default now(),
@@ -46,10 +46,10 @@ create table ticket_history (id uuid primary key default gen_random_uuid(), comp
 create table ticket_assignments (id uuid primary key default gen_random_uuid(), company_id uuid not null, ticket_id uuid not null,
   member_id uuid not null, created_at timestamptz not null default now(),
   foreign key (company_id, ticket_id) references tickets (company_id, id) on delete cascade,
-  foreign key (company_id, member_id) references company_members (company_id, id));
-create table oncall_slots (id uuid primary key default gen_random_uuid(), company_id uuid not null, number int not null, member_id uuid not null,
+  foreign key (company_id, member_id) references company_members (company_id, id) deferrable initially deferred);
+create table oncall_slots (id uuid primary key default gen_random_uuid(), company_id uuid not null references companies on delete cascade, number int not null, member_id uuid not null,
   start_at text not null, end_at text not null, unique (company_id, number),
-  foreign key (company_id, member_id) references company_members (company_id, id));
+  foreign key (company_id, member_id) references company_members (company_id, id) deferrable initially deferred);
 create table idempotency_keys (company_id uuid not null references companies on delete cascade, key text not null, method text not null,
   args_hash text not null, response text not null, created_at timestamptz not null default now(), primary key (company_id, key));
 create table sla_policies (id uuid primary key default gen_random_uuid(), company_id uuid not null references companies on delete cascade,
@@ -187,3 +187,9 @@ begin
 end $$;
 revoke execute on function tw_create_company(text, text), tw_accept_invitation(text) from public;
 grant execute on function tw_create_company(text, text), tw_accept_invitation(text), tw_role(uuid) to authenticated;
+
+create function tw_next_ticket(c uuid) returns int language sql stable security definer set search_path = public as
+  $$ select coalesce(max(number), 0) + 1 from tickets where company_id = c and tw_role(c) is not null $$;
+create function tw_next_comment(c uuid) returns int language sql stable security definer set search_path = public as
+  $$ select coalesce(max(number), 0) + 1 from ticket_comments where company_id = c and tw_role(c) is not null $$;
+grant execute on function tw_next_ticket(uuid), tw_next_comment(uuid) to authenticated;
