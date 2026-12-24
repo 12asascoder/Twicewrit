@@ -48,7 +48,7 @@ def loose_files(root: Path) -> list[Finding]:
              and not p.name.endswith("cert.pem")]
     public = root / "web" / "public"
     found += [_finding(f"public:{p.name}", "critical", f"{p.name} is served to anyone who asks", f"move it out of web/public: {p.relative_to(root)}")
-              for p in public.rglob("*") if p.is_file() and (p.name.startswith(".") and p.name != ".DS_Store" or p.suffix in (".env", ".sql", ".pem", ".key", ".db"))]
+              for p in public.rglob("*") if p.is_file() and ((p.name.startswith(".") and p.name != ".DS_Store") or p.suffix in (".env", ".sql", ".pem", ".key", ".db"))]
     return found
 
 
@@ -62,7 +62,7 @@ def host() -> list[Finding]:
     found += [_finding(f"secret:{hit}", "critical", "A secret is written in the source code", f"{hit}. Remove it and revoke the key.") for hit in find_secrets()]
     if git := shutil.which("git"):
         tracked = subprocess.run([git, "-C", str(ROOT), "ls-files", ".env", "web/.env.local", "data"], capture_output=True, text=True, timeout=10).stdout  # noqa: S603
-        found += [_finding(f"tracked:{f}", "critical", f"{f} is committed to git", "anyone with the repository can read it") for f in tracked.split()]
+        found += [_finding(f"tracked:{f}", "critical", f"{f} is committed to git", "anyone with the repository can read it") for f in tracked.split() if not f.endswith(".gitkeep")]
     if lsof := shutil.which("lsof"):
         found += exposed_ports(subprocess.run([lsof, "-nP", "-iTCP", "-sTCP:LISTEN"], capture_output=True, text=True, timeout=20).stdout)  # noqa: S603
     if os.environ.get("TW_DEMO") == "1":

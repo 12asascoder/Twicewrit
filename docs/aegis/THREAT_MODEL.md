@@ -15,6 +15,10 @@
 | Forged client address | forwarding headers ignored unless `--trust-proxy` | wrong proxy setup |
 | False positive | monitor mode by default, preview on past traffic, rollback, expiring exclusions | a wrongly decoyed user sees invented data |
 
+**Local sign-in:** the service answers only loopback connections for a localhost host name, and not at all in production. Authenticator secrets are stored readable (they must be, to check codes) in a file only you can open. Someone with access to your user account can read it.
+
+**Self-check:** read-only and local. A clean result means these specific weaknesses were not found, not that the system is secure.
+
 **Privacy:** events hold a keyed hash of the client address, the method, a path with identifiers replaced, and the decision. No query strings, headers or bodies. Events are kept 30 days.
 
 **Out of scope:** network-level attacks, certificate management, a compromised host.
