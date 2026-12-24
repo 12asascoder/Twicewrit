@@ -3,7 +3,7 @@ PY   ?= .venv/bin/python
 TASK ?=
 ARGS ?=
 
-.PHONY: setup seed serve gateway serve-model train-data train agent test lint typecheck unit eval fuzz mutmut verify-ledger replay check-secrets demo demo-bug dataset
+.PHONY: setup seed serve gateway serve-model train-data train agent test lint typecheck unit eval fuzz mutmut verify-ledger replay check-secrets demo demo-bug dataset db seed-platform api web firewall
 
 setup:            ## create .venv, install dependencies, create .env from the template
 	python3 -m venv .venv
