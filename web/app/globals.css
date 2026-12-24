@@ -21,8 +21,9 @@ a.stat { display: flex; }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  body { background: #0e1117; color: #e8ecf5; }
-  body::before { opacity: .12; }
+  body { background: radial-gradient(ellipse at 76% 30%, #16294d 0%, transparent 55%) #0e1117 fixed; color: #e8ecf5; }
+  .side hr { border-color: #262d3c; }
+  body::before { opacity: 0; }
   .side, .panel, .soft, .stat, .choice, .composer, .identity, .round, dialog { background: #171c27d9; border-color: #ffffff14; color: #e8ecf5; }
   .side { background: #131722d9; }
   .ctrl, .search { background: #10141d; border-color: #2a3242; color: #e8ecf5; }
