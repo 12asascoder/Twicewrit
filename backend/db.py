@@ -6,6 +6,7 @@ import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -55,7 +56,13 @@ CREATE TABLE IF NOT EXISTS idempotency (
 """
 
 
+# Per-request database (multi-tenant server); contexts do not leak between threads.
+DB_OVERRIDE: ContextVar[Path | None] = ContextVar("helpdesk_db", default=None)
+
+
 def db_path() -> Path:
+    if override := DB_OVERRIDE.get():
+        return override
     raw = os.environ.get("HELPDESK_DB_PATH")
     return Path(raw) if raw else REPO_ROOT / "data" / "helpdesk.db"
 

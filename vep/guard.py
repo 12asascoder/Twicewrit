@@ -21,6 +21,7 @@ import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -28,6 +29,7 @@ from jsonschema import Draft202012Validator
 from vep import (
     REPO_ROOT,
     AbstainRequired,
+    ApprovalRequired,
     DivergenceAlert,
     EscalationRequired,
     GuardRejection,
@@ -43,6 +45,9 @@ from vep.ledger import Ledger, reconcile
 from vep.oracle import Oracle, compare, write_report
 from vep.twophase import TwoPhaseCommit
 from vep.verify import check_post, check_pre, entity_restored, escalate, plan_compensation
+
+# (method, args, dry-run diff, intent) -> None, or raise ApprovalRequired
+Approve = Callable[[str, dict[str, Any], list[dict[str, Any]], dict[str, Any] | None], None]
 
 RESERVED = ("dry_run", "idempotency_key", "expected_version")
 FREE_TEXT = ("title", "description", "comments", "body", "requester", "email")
@@ -155,7 +160,9 @@ class VerifiedExecutor:
         ledger: Ledger | None = None,
         proposer: Proposer | None = None,
         reports_dir: Path | None = None,
+        approve: Approve | None = None,
     ) -> None:
+        self.approve = approve
         self.config = config or load_config()
         self.transport = transport
         self.task_id = task_id
@@ -208,7 +215,7 @@ class VerifiedExecutor:
                 self.ledger.append(self.task_id, "escalation", reason="max_retries", evidence=str(path))
                 raise EscalationRequired("too many rejected tool calls; escalated to a human", evidence=str(path)) from r
             return {"ok": False, "error": {**r.payload, "retries_left": self.policy.max_retries - self.rejections}}
-        except (AbstainRequired, DivergenceAlert, EscalationRequired, TaskFrozen) as e:
+        except (AbstainRequired, ApprovalRequired, DivergenceAlert, EscalationRequired, TaskFrozen) as e:
             self.trace.append({"tool": method, "args": raw_args, "outcome": e.code, "error": e.payload})
             raise
 
@@ -260,6 +267,9 @@ class VerifiedExecutor:
         prev_div = compare(method, args, preview, self.oracle.call(method, {**args, "dry_run": True}))
         if prev_div:
             self._diverge(method, args, prev_div)
+
+        if self.approve:  # human approval sits between preview and commit; raises to hold the write
+            self.approve(method, args, preview.get("diff") or [], intent)
 
         # Phase 2: commit (write-ahead intent first, so a crash before the outcome entry is recoverable)
         key = self.tpc.key(method, args, self.step)

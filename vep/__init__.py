@@ -118,3 +118,9 @@ class AbstainRequired(VEPError):
 
 class TaskFrozen(VEPError):
     code = "TASK_FROZEN"
+
+
+class ApprovalRequired(VEPError):
+    """The write is held until a human approves this exact operation."""
+
+    code = "APPROVAL_REQUIRED"

@@ -24,7 +24,8 @@ from agent.models import Chat, Messages, default_chat
 from agent.prompts import BASELINE_SYSTEM_PROMPT, PROPOSER_PROMPT, PROTOCOL, VEP_SYSTEM_PROMPT
 from vep import ToolCatalog, Transport, VEPError, load_config
 from vep.contracts import REGISTRY
-from vep.guard import RESERVED, VerifiedExecutor
+from vep.guard import RESERVED, Approve, VerifiedExecutor
+from vep.ledger import Ledger
 
 STATUSES = ("done", "clarify", "refuse", "failed")
 
@@ -98,6 +99,8 @@ def run_task(
     prior_user_turns: list[str] | None = None,
     chat: Chat | None = None,
     proposer_chat: Chat | None = None,
+    ledger: Ledger | None = None,
+    approve: Approve | None = None,
 ) -> tuple[TaskOutcome, Messages]:
     config = config or load_config()
     transport = transport or make_transport()
@@ -111,7 +114,7 @@ def run_task(
     if mode == "vep":
         temperature = float(config.get("consensus", {}).get("temperature", 0.7))
         executor = VerifiedExecutor(
-            transport, task_id, [*(prior_user_turns or []), request], config=config,
+            transport, task_id, [*(prior_user_turns or []), request], config=config, ledger=ledger, approve=approve,
             proposer=make_proposer(catalog, proposer_chat, temperature, usage),
         )
     base = VEP_SYSTEM_PROMPT if mode == "vep" else BASELINE_SYSTEM_PROMPT
@@ -154,6 +157,8 @@ def run_task(
         status, message = "failed", redact(f"{type(e).__name__}: {e}")
     if stop in ("DIVERGENCE", "ESCALATED", "TASK_FROZEN") and status == "done":
         status = "failed"  # the harness, not the model, has the last word on verification failures
+    if stop == "APPROVAL_REQUIRED" and status == "done":
+        status, message = "clarify", "Waiting for a manager to approve this change."
     if stop == "ABSTAIN" and status == "done":
         status = "clarify"
     if executor is not None:
