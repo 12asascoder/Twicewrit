@@ -115,15 +115,6 @@ def health() -> dict[str, Any]:
     return {"ok": True, "demo": auth.demo_enabled()}
 
 
-@app.post("/auth/demo")
-def demo_login() -> dict[str, str]:
-    if not auth.demo_enabled():
-        raise HTTPException(404)
-    from server.seed import DEMO_USER
-
-    return {"token": auth.demo_token(DEMO_USER["id"], DEMO_USER["email"])}
-
-
 @app.get("/me")
 def me(user: Me) -> dict[str, Any]:
     with session(user.id) as c:

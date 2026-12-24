@@ -18,3 +18,5 @@ training/data/
 training/adapters/
 data/pg/
 data/pg.log
+data/auth/
+data/aegis/

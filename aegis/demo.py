@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -18,7 +19,8 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-API = "http://127.0.0.1:8000"
+API = os.environ.get("TW_API", "http://127.0.0.1:8000")
+AUTH = os.environ.get("TW_AUTH", "http://127.0.0.1:8098")
 NOVA_PORT, GATE_PORT = 8600, 8601
 ACME = "00000000-0000-4000-8000-000000000101"
 
@@ -34,9 +36,9 @@ def call(url: str, method: str = "GET", body: Any = None, headers: dict[str, str
 
 
 def register() -> str:
-    status, body = call(f"{API}/auth/demo", "POST")
+    status, body = call(f"{AUTH}/demo", "POST")
     if status != 200:
-        sys.exit("start the API with demo sign-in first: make api")
+        sys.exit("start the sign-in service first: make auth")
     auth = {"Authorization": f"Bearer {json.loads(body)['token']}"}
     base = f"{API}/companies/{ACME}/aegis"
     name = f"NOVA demo {time.strftime('%H%M%S')}"

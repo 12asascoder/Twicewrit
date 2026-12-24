@@ -7,22 +7,26 @@ export const supabase = url && key ? createClient(url, key) : null;
 /** OAuth buttons appear only for providers the deployment has configured. */
 export const oauthProviders = (process.env.NEXT_PUBLIC_OAUTH_PROVIDERS ?? "").split(",").filter(Boolean) as ("google" | "azure" | "apple")[];
 
-const DEMO = "tw-demo-token";
+/** Without Supabase, sign-in is handled by the local service in localauth/. */
+export const AUTH = process.env.NEXT_PUBLIC_AUTH_URL ?? "http://localhost:8098";
+const LOCAL = "tw-token";
 
 export async function token(): Promise<string | null> {
-  const demo = sessionStorage.getItem(DEMO);
-  if (demo) return demo;
+  const local = sessionStorage.getItem(LOCAL);
+  if (local) return local;
   return (await supabase?.auth.getSession())?.data.session?.access_token ?? null;
 }
 
-export async function demoSignIn() {
-  const res = await fetch(`${API}/auth/demo`, { method: "POST" });
-  if (!res.ok) throw new Error("Demo sign-in is turned off on this server.");
-  sessionStorage.setItem(DEMO, (await res.json()).token);
+export async function localSignIn(path: "login" | "signup" | "demo", body?: unknown) {
+  const res = await fetch(`${AUTH}/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
+    .catch(() => { throw new Error("The sign-in service is not running (make auth)."); });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Check your email and password.");
+  sessionStorage.setItem(LOCAL, data.token);
 }
 
 export async function signOut() {
-  sessionStorage.removeItem(DEMO);
+  sessionStorage.removeItem(LOCAL);
   await supabase?.auth.signOut();
 }
 

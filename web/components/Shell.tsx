@@ -14,7 +14,7 @@ import { Icon, Logo, ThemeToggle } from "./ui";
 export const PAGES: [string, string, string, string?][] = [
   ["", "Overview", "home"], ["my", "My tickets", "ticket"], ["all", "All tickets", "layers"],
   ["ai", "AI console", "stars", "ai.execute"], ["approvals", "Approvals", "Verified", "approvals.read"], ["team", "Team", "team"],
-  ["ledger", "Verification ledger", "ledger", "ledger.read"], ["contracts", "Contracts", "layers"], ["analytics", "Analytics", "chart", "analytics.read"], ["assets", "Assets", "layers", "analytics.read"], ["report", "Report", "ledger", "analytics.read"], ["settings", "Settings", "settings"],
+  ["ledger", "Verification ledger", "ledger", "ledger.read"], ["contracts", "Contracts", "layers"], ["analytics", "Analytics", "chart", "analytics.read"], ["assets", "Assets", "layers", "analytics.read"], ["report", "Report", "ledger", "analytics.read"], ["aegis", "AEGIS", "Verified", "aegis.read"], ["settings", "Settings", "settings"],
 ];
 const allowed = (c: Company) => PAGES.filter(([, , , p]) => !p || c.permissions.includes(p));
 

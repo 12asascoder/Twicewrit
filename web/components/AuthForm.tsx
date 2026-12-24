@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { API, demoSignIn, oauthProviders, supabase } from "@/lib/api";
+import { API, localSignIn, oauthProviders, supabase } from "@/lib/api";
 import { Engine, Err, Icon, Welcome } from "./ui";
 
 type Mode = "login" | "signup" | "verify-email" | "forgot-password" | "reset-password";
@@ -33,7 +33,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const run = async (fn: () => Promise<unknown>) => { setError(null); try { await fn(); } catch (e) { setError(e as Error); } };
   const must = async <T extends { error: Error | null }>(p: Promise<T>) => { const r = await p; if (r.error) throw r.error; return r; };
 
+  const local = !supabase && (mode === "login" || mode === "signup");
   const submit = handleSubmit((v) => run(async () => {
+    if (!supabase) { await localSignIn(mode as "login" | "signup", v); done(); return; }
     const auth = supabase!.auth;
     if (mode === "signup") { await must(auth.signUp({ ...v, options: { emailRedirectTo: `${location.origin}/login` } })); router.push("/verify-email"); }
     else if (mode === "login") {
@@ -66,7 +68,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 <button className="primary">Verify</button>
               </form>
             )}
-            {supabase && code === null && (
+            {(supabase || local) && code === null && (
               <form onSubmit={submit} noValidate>
                 {mode !== "reset-password" && <label>Email<input className="ctrl" type="email" autoComplete="email" {...register("email")} /></label>}
                 {["login", "signup", "reset-password"].includes(mode) && <label>Password<input className="ctrl" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} {...register("password")} /></label>}
@@ -81,14 +83,14 @@ export function AuthForm({ mode }: { mode: Mode }) {
             ))}
             {demo && mode === "login" && (
               <>
-                <button className="primary" onClick={() => run(async () => { await demoSignIn(); done(); })}><Icon name="user" />Continue as demo user</button>
-                <small>Demo sign-in · No credentials required · Fictional data</small>
+                <button className="primary" onClick={() => run(async () => { await localSignIn("demo"); done(); })}><Icon name="user" />Continue as demo user</button>
+                <small>Demo account · No password · Fictional data only</small>
               </>
             )}
-            {!supabase && <small>Email sign-in is not set up on this server yet.</small>}
+            {!supabase && <small>{local ? "Accounts are stored only on this computer." : "No email server here. Reset with: python -m localauth reset <email>"}</small>}
             {notice && <p>{notice}</p>}
             <Err error={error} />
-            {mode !== "login" ? <p className="links"><Link href="/login" className="link">Back to sign in</Link></p> : supabase && <p className="links"><Link href="/signup" className="link">Create account</Link> · <Link href="/forgot-password" className="link">Forgot password?</Link></p>}
+            {mode !== "login" ? <p className="links"><Link href="/login" className="link">Back to sign in</Link></p> : <p className="links"><Link href="/signup" className="link">Create account</Link> · <Link href="/forgot-password" className="link">Forgot password?</Link></p>}
           </div>
         </section>
         <Engine />

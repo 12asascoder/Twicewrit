@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, Company, supabase } from "@/lib/api";
 import type { EngineState } from "./engine-state";
+import { Aegis } from "./Aegis";
 import { Assets, Findings, ReportView } from "./Scan";
 import { label, Rows, Ticket, TicketList, useCompany, useDetail } from "./Tickets";
 import { Engine, Err, Icon, Modal, Panel } from "./ui";
@@ -252,7 +253,7 @@ function Settings({ company, name }: P) {
 
 const VIEWS: Record<string, (p: P) => React.ReactNode> = {
   "": Overview, my: ({ company }) => <TicketList key="my" company={company} mine />, all: ({ company }) => <TicketList key="all" company={company} mine={false} />,
-  ai: AiConsole, approvals: Approvals, assets: Assets, report: ReportView, team: Team, ledger: Ledger, contracts: Contracts, analytics: Analytics, settings: Settings,
+  ai: AiConsole, approvals: Approvals, aegis: Aegis, assets: Assets, report: ReportView, team: Team, ledger: Ledger, contracts: Contracts, analytics: Analytics, settings: Settings,
 };
 
 export function Views({ company, view, name }: P & { view: string }) {

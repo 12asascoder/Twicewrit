@@ -19,7 +19,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, OperationalError
 
-from server import auth, service
+import localauth
+from server import service
 from server.db import engine, one, q, session
 from server.ledger import PgLedger
 from server.seed import COMPANIES, PEOPLE, seed
@@ -68,7 +69,7 @@ def api(db: str) -> TestClient:
 
 def as_(user_id: str) -> dict[str, str]:
     email = next((p["email"] for p in PEOPLE if p["id"] == user_id), "new@example.com")
-    return {"Authorization": f"Bearer {auth.demo_token(user_id, email)}"}
+    return {"Authorization": f"Bearer {localauth.token(user_id, email)}"}
 
 
 def url(path: str, company: str = ACME) -> str:

@@ -11,6 +11,12 @@
       "port": 8000
     },
     {
+      "name": "auth",
+      "runtimeExecutable": "/bin/sh",
+      "runtimeArgs": ["-c", "TW_DEMO=1 exec .venv/bin/python -m uvicorn localauth.app:app --host 127.0.0.1 --port 8098"],
+      "port": 8098
+    },
+    {
       "name": "web",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
