@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" role="img" aria-label="Twicewrit. Every action, verified.">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e2edff"/></linearGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#a9ccff"/><stop offset="1" stop-color="#a9ccff" stop-opacity="0"/></radialGradient></defs>
+<style>.f{animation:f 5s ease-in-out infinite}@keyframes f{50%{transform:translateY(-10px)}}
+.in{animation:in .9s ease-out both}@keyframes in{from{opacity:0;transform:translateY(14px)}}
+.g{animation:g 5s ease-in-out infinite}@keyframes g{50%{opacity:.45}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<rect width="1200" height="400" rx="28" fill="url(#bg)"/><ellipse class="g" cx="940" cy="220" rx="300" ry="220" fill="url(#glow)"/>
+<g class="f" style="animation-delay:0s"><g transform="translate(940,268)">
+<path d="M-130 0 0 62 130 0 130 16 0 78 -130 16Z" fill="#b9c1d1"/><path d="M-130 0 0-62 130 0 0 62Z" fill="#eef1f7" stroke="#fff" stroke-width="2"/></g></g><g class="f" style="animation-delay:0.3s"><g transform="translate(940,208)">
+<path d="M-130 0 0 62 130 0 130 16 0 78 -130 16Z" fill="#0051ce"/><path d="M-130 0 0-62 130 0 0 62Z" fill="#3187ff" stroke="#fff" stroke-width="2"/></g></g><g class="f" style="animation-delay:0.6s"><g transform="translate(940,140)">
+<path d="M-130 0 0 62 130 0 130 16 0 78 -130 16Z" fill="#b4cdf5"/><path d="M-130 0 0-62 130 0 0 62Z" fill="#dbe8ffcc" stroke="#fff" stroke-width="2"/><path d="M-34-14 0-32 34-14 30 8 0 26-30 8Z" fill="#0869ed"/><path d="M-13-4-3 4 15-12" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g class="in"><text x="80" y="118" font-size="17" font-weight="700" letter-spacing="3" fill="#0869ed">VERIFIED EXECUTION PIPELINE</text></g>
+<g class="in" style="animation-delay:.15s"><text x="76" y="212" font-size="92" font-weight="800" letter-spacing="-3" fill="#141a26">Twicewrit<tspan fill="#0869ed">.</tspan></text></g>
+<g class="in" style="animation-delay:.3s"><text x="80" y="264" font-size="30" fill="#4a5568">Every action, verified.</text></g>
+<g class="in" style="animation-delay:.45s"><text x="80" y="310" font-size="19" fill="#687386">A multi-tenant IT service desk where AI changes are previewed, checked and recorded.</text></g>
+</svg>

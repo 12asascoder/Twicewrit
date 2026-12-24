@@ -14,7 +14,7 @@ setup:            ## create .venv, install dependencies, create .env from the te
 seed:             ## (re)create data/helpdesk.db with deterministic seed data
 	$(PY) -m scripts.seed_data
 
-BASE ?= Qwen/Qwen3-4B
+BASE ?= mlx-community/Qwen3-4B-4bit
 
 serve:            ## our MCP server -> http://127.0.0.1:8090/mcp
 	$(PY) -m backend.server
@@ -27,6 +27,24 @@ train:            ## LoRA on Apple Silicon (pip install -r requirements-train.tx
 
 serve-model:      ## serve the trained model on 127.0.0.1:8095
 	$(PY) -m mlx_lm server --model $(BASE) --adapter-path training/adapters --port 8095
+
+PGBIN ?= /opt/homebrew/bin
+export LC_ALL ?= en_US.UTF-8
+
+db:               ## start a project-local Postgres on :5433 and migrate (first run creates it)
+	test -d data/pg || $(PGBIN)/initdb -D data/pg >/dev/null
+	$(PGBIN)/pg_ctl -D data/pg status >/dev/null || $(PGBIN)/pg_ctl -D data/pg -o "-p 5433 -k /tmp -c listen_addresses=localhost" -l data/pg.log -w start
+	$(PGBIN)/createdb -h /tmp -p 5433 twicewrit 2>/dev/null || true
+	$(PY) -m alembic upgrade head
+
+seed-platform:    ## two fictional companies (resets them)
+	$(PY) -m server.seed
+
+api:              ## platform API on :8000 with demo sign-in (never set TW_DEMO in production)
+	TW_DEMO=1 $(PY) -m uvicorn server.app:app --port 8000
+
+web:              ## frontend on :3000
+	cd web && npm install && npm run dev
 
 gateway:          ## BACKUP: run Graftcode Gateway (gg) -> MCP at http://localhost:$${GG_PORT:-8080}/mcp
 	./gateway/run_gateway.sh

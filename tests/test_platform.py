@@ -16,6 +16,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, OperationalError
 
 from server import auth, service
@@ -39,7 +40,7 @@ def database() -> Iterator[str]:
             c.execute(text(f"create database {name}"))
     except OperationalError:
         pytest.skip("no local Postgres")
-    url = f"postgresql+psycopg://localhost:5433/{name}"
+    url = make_url(ADMIN_URL).set(database=name).render_as_string(hide_password=False)
     os.environ["DATABASE_URL"] = url
     command.upgrade(Config(str(REPO_ROOT / "alembic.ini")), "head")
     yield url

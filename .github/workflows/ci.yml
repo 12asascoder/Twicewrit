@@ -28,3 +28,28 @@ jobs:
       - name: Acceptance - injected backend bug is caught and rolled back; ledger verifies
         run: make demo-bug && make verify-ledger
 
+
+  platform:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      TW_TEST_ADMIN_URL: postgresql+psycopg://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m venv .venv && .venv/bin/pip install -q -r requirements.txt
+      - name: Tenant isolation, approvals and compensation on real Postgres
+        run: .venv/bin/python -m pytest tests/test_platform.py -rs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Web build and type check
+        run: cd web && npm ci && npm run build

@@ -11,20 +11,20 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP_DIRS = {".git", ".venv", "__pycache__", ".hypothesis", ".pytest_cache", ".mypy_cache", ".ruff_cache", "logs", "data", "mutants", "html"}
+SKIP_DIRS = {".git", ".venv", "__pycache__", ".hypothesis", ".pytest_cache", ".mypy_cache", ".ruff_cache", "logs", "data", "mutants", "html", "node_modules", ".next", "test-results"}
 PATTERNS = {
     "openai_key": re.compile(r"sk-(?:proj-)?[A-Za-z0-9_\-]{20,}"),
     "jwt": re.compile(r"eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),
     "aws_key": re.compile(r"AKIA[0-9A-Z]{16}"),
     "private_key": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-    "assigned_secret": re.compile(r"(?im)^(OPENAI_API_KEY|GC_PROJECT_KEY|MCP_AUTH_TOKEN)=(?!\s*$)\S+"),
+    "assigned_secret": re.compile(r"(?im)^(OPENAI_API_KEY|GC_PROJECT_KEY|MCP_AUTH_TOKEN|SUPABASE_JWT_SECRET|SUPABASE_SERVICE_ROLE_KEY)=(?!\s*$)\S+"),
 }
 
 
 def main() -> int:
     findings = []
     for p in ROOT.rglob("*"):
-        if not p.is_file() or any(part in SKIP_DIRS for part in p.relative_to(ROOT).parts) or p.name == ".env":
+        if not p.is_file() or any(part in SKIP_DIRS for part in p.relative_to(ROOT).parts) or p.name in (".env", ".env.local"):
             continue
         try:
             text = p.read_text(encoding="utf-8")
