@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from vep.canonical import canonical_json, sha256_hex, strip_volatile
+from vep.canonical import VOLATILE_FIELDS, canonical_json, sha256_hex, strip_volatile
 from vep.contracts import INVARIANTS, RESTORERS, Contract, Ctx, StateView
 
 
@@ -56,7 +56,7 @@ def plan_compensation(contract: Contract, pre: StateView, post: StateView, args:
             if call is None:
                 return None
             calls.append(call)
-    if any(before[f] != after[f] for f in after if f not in ("assignee", "status", "comments", "updated_at", "created_at")):
+    if any(before[f] != after[f] for f in after if f not in ("assignee", "status", "comments", *VOLATILE_FIELDS)):
         return None  # a field we cannot restore changed
     return calls
 

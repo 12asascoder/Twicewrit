@@ -91,6 +91,23 @@ def _bug(name: str) -> bool:
     return os.environ.get("HELPDESK_INJECT_BUG", "") == name
 
 
+def _version(t: dict[str, Any]) -> str:
+    """Content hash of a ticket (fields + comments, no timestamps): changes on every write."""
+    core = {k: t[k] for k in ("id", "title", "description", "priority", "status", "requester", "assignee")}
+    core["comments"] = [[c["id"], c["author"], c["body"]] for c in t["comments"]]
+    return hashlib.sha256(_canon(core).encode()).hexdigest()[:16]
+
+
+def _check_version(t: dict[str, Any], expected: Any) -> None:
+    """Optimistic concurrency: reject the write if the ticket changed since the caller read it."""
+    if expected is None:
+        return
+    if not isinstance(expected, str):
+        raise _Fail("VALIDATION_ERROR", "expected_version must be null or a string", "expected_version")
+    if expected != t["version"]:
+        raise _Fail("VERSION_CONFLICT", "ticket changed since it was read; re-read it and retry", "ticket_id")
+
+
 def _ticket(conn: sqlite3.Connection, ticket_id: str) -> dict[str, Any]:
     t = _db.row(conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone())
     if t is None:
@@ -101,6 +118,7 @@ def _ticket(conn: sqlite3.Connection, ticket_id: str) -> dict[str, Any]:
             "SELECT id, author, body, created_at FROM comments WHERE ticket_id = ? ORDER BY id", (ticket_id,)
         )
     ]
+    t["version"] = _version(t)
     return t
 
 
@@ -128,7 +146,7 @@ def _mutate(method: str, args: dict[str, Any], dry_run: Any, key: Any, plan: Cal
         with _db.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                if key is not None and not dry_run:
+                if key is not None:  # a dry run with a used key reports the stored outcome, writes nothing
                     prior = conn.execute(
                         "SELECT method, args_hash, response FROM idempotency WHERE key = ?", (key,)
                     ).fetchone()
@@ -277,7 +295,9 @@ class HelpdeskService:
         return _read(q)
 
     @staticmethod
-    def update_ticket_status(ticket_id: str, new_status: str, dry_run: bool = False, idempotency_key: str | None = None) -> str:
+    def update_ticket_status(
+        ticket_id: str, new_status: str, dry_run: bool = False, idempotency_key: str | None = None, expected_version: str | None = None
+    ) -> str:
         """Change a ticket's status.
 
         Allowed transitions: open->in_progress|closed; in_progress->open|resolved|closed;
@@ -289,12 +309,15 @@ class HelpdeskService:
             new_status: "open", "in_progress", "resolved" or "closed".
             dry_run: If true, validate and return the diff without writing.
             idempotency_key: Optional key; re-sending the same key and args is a no-op.
+            expected_version: Optional "version" from get_ticket; the write fails with
+                VERSION_CONFLICT if the ticket changed since then.
         """
         args = {"ticket_id": ticket_id, "new_status": new_status}
 
         def plan(conn: sqlite3.Connection) -> _Plan:
             inp = _m.UpdateStatusIn(**args)
             t = _ticket(conn, inp.ticket_id)
+            _check_version(t, expected_version)
             cur = t["status"]
             if inp.new_status == cur:
                 return [], lambda: _ticket(conn, inp.ticket_id)
@@ -321,7 +344,9 @@ class HelpdeskService:
         return _mutate("update_ticket_status", args, dry_run, idempotency_key, plan)
 
     @staticmethod
-    def assign_ticket(ticket_id: str, engineer_id: str, dry_run: bool = False, idempotency_key: str | None = None) -> str:
+    def assign_ticket(
+        ticket_id: str, engineer_id: str, dry_run: bool = False, idempotency_key: str | None = None, expected_version: str | None = None
+    ) -> str:
         """Assign a ticket to an available engineer.
 
         If the ticket is "open" it moves to "in_progress"; other statuses are unchanged.
@@ -332,12 +357,15 @@ class HelpdeskService:
             engineer_id: Engineer id like "E-001" (see list_engineers).
             dry_run: If true, validate and return the diff without writing.
             idempotency_key: Optional key; re-sending the same key and args is a no-op.
+            expected_version: Optional "version" from get_ticket; the write fails with
+                VERSION_CONFLICT if the ticket changed since then.
         """
         args = {"ticket_id": ticket_id, "engineer_id": engineer_id}
 
         def plan(conn: sqlite3.Connection) -> _Plan:
             inp = _m.AssignIn(**args)
             t = _ticket(conn, inp.ticket_id)
+            _check_version(t, expected_version)
             if t["status"] == "closed":
                 raise _Fail("TICKET_CLOSED", f"ticket {inp.ticket_id} is closed", "ticket_id")
             e = _engineer(conn, inp.engineer_id)
@@ -364,7 +392,9 @@ class HelpdeskService:
         return _mutate("assign_ticket", args, dry_run, idempotency_key, plan)
 
     @staticmethod
-    def add_comment(ticket_id: str, author: str, body: str, dry_run: bool = False, idempotency_key: str | None = None) -> str:
+    def add_comment(
+        ticket_id: str, author: str, body: str, dry_run: bool = False, idempotency_key: str | None = None, expected_version: str | None = None
+    ) -> str:
         """Append a comment to a ticket. Closed tickets do not accept comments.
 
         Args:
@@ -373,12 +403,15 @@ class HelpdeskService:
             body: Comment text, 1-4000 characters.
             dry_run: If true, validate and return the diff without writing.
             idempotency_key: Optional key; re-sending the same key and args is a no-op.
+            expected_version: Optional "version" from get_ticket; the write fails with
+                VERSION_CONFLICT if the ticket changed since then.
         """
         args = {"ticket_id": ticket_id, "author": author, "body": body}
 
         def plan(conn: sqlite3.Connection) -> _Plan:
             inp = _m.CommentIn(**args)
             t = _ticket(conn, inp.ticket_id)
+            _check_version(t, expected_version)
             if t["status"] == "closed":
                 raise _Fail("TICKET_CLOSED", f"ticket {inp.ticket_id} is closed", "ticket_id")
             cid = _next_int(conn, "SELECT MAX(id) FROM comments")

@@ -9,6 +9,19 @@ Audit date: 2026-12-15. Scope: everything in this repository. Method: I read the
 - **V2** means bibliographic metadata and the relevant claim were confirmed only through search-engine results, because the publisher blocked automated fetches. A V2 source is not as strong as a V1 source.
 - **UNVERIFIED** sources are not used as support.
 
+## 0. Post-audit status: P0 fixes applied (2026-12-15)
+
+The findings below describe the code **as audited**. All four P0 items have since been fixed. The regression tests are in `tests/test_concurrency_recovery.py`, and the weaknesses that remain open are in `tests/test_known_weaknesses.py`.
+
+| Item | Fix | Evidence |
+|---|---|---|
+| P0-1 (P3/P3b, C10) | The backend returns a content-hash `version` per ticket. `update_ticket_status`, `assign_ticket` and `add_comment` accept `expected_version` and fail with `VERSION_CONFLICT` inside the write transaction. VEP pins the preview and the commit to the version it read, and returns `STALE_STATE` without freezing or blaming the backend. Compensations are pinned to the version VEP's own commit produced, so they are refused rather than overwrite a later writer. The oracle mirrors the rule, and the differential and fuzz tests agree. | `backend/helpdesk_service.py` (`_version`, `_check_version`), `vep/guard.py` (`_version_arg`, `_stale`, `_recover`), `vep/oracle.py` (`_check_version`) |
+| P0-2 (P4, C4, C11) | Idempotency key = hash(method, args, task, **step index**). Two intentional identical calls now both apply. A retried step is still a no-op, and is flagged `vep.idempotent_replay` instead of reported as a fresh verified write. | `vep/canonical.py:idempotency_key`, `tests/test_guard.py` |
+| P0-3 | README "honest precision claim" bullets, layer table and Limitations rewritten with the qualifiers from §4. | README.md |
+| P0-4 (P5, C9) | A write-ahead `commit_intent` entry precedes every commit and compensation. `verify_chain` flags intents with no outcome. Every executor start runs `reconcile()`, which asks the backend whether the recorded key was committed: a dry run with a used key now returns the stored outcome and writes nothing. | `vep/ledger.py` (`unresolved_intents`, `reconcile`) |
+
+**Still open** (P1/P2): ledger anchoring (P1 truncation, P2 full rewrite), eval statistics (clustered and paired), no live eval run, oracle independence, the all-mutations default whitelist, not-JCS JSON, and the mutation score of 63.6% on a partial run. That score predates these changes.
+
 ---
 
 ## 1. Executive verdict
@@ -60,7 +73,7 @@ Probe IDs (P1–P6) refer to `tests/test_known_weaknesses.py`. Each probe test *
 | C18 | Rates have Wilson 95% CIs (README.md:176) | PARTIAL | `wilson` is correct for one binomial (evals/metrics.py:42-50). Wilson is recommended over Wald for small n (Brown, Cai & DasGupta 2001, V2). However, `aggregate` uses n = scenarios × repeats (metrics.py:177, :186-194), so the 5 repeats per scenario are treated as independent. That makes the CIs too narrow; a clustered SE is needed (Miller 2024, V1 abstract only, so clustering advice UNVERIFIED). | Compute the CI over scenarios (per-scenario mean), or use a cluster bootstrap by scenario. |
 | C19 | A/B baseline vs VEP with CIs (README eval section) | UNSUPPORTED | `bootstrap_diff` resamples the two arms **independently** (metrics.py:61-70), although they run on the same scenarios. There is no McNemar or paired test for the binary outcomes. | Use a paired bootstrap over scenario IDs, and McNemar (exact) for per-scenario success/unsafe flips. |
 | C20 | pass^5 "tau-bench style" (README.md:176) | SUPPORTED | metrics.py:193 counts scenarios where all of the first k runs succeed. With exactly k runs this equals tau-bench's pass^k estimate (Yao et al. 2024/ICLR 2025, V2). | Use the C(c,k)/C(n,k) estimator if more than k runs are collected. |
-| C21 | Mutation score target ≥70% (README.md:214) | UNSUPPORTED (pending) | See §D. The run did not finish within its 50-minute budget. | Run `make mutmut` with no timeout, or mutmut 3 with parallelism. |
+| C21 | Mutation score target ≥70% (README.md:214) | UNSUPPORTED | A partial run tested 1,433 of 1,772 mutants: 912 killed, 521 survived = **63.6%**, below the target. The run stopped at its 50-minute timeout. | Run `make mutmut` with no timeout, or mutmut 3 with parallelism. |
 | C22 | `GC_PROJECT_KEY` overrides `--projectKey`; the key is never on the command line (README.md:48) | SUPPORTED | Graftcode docs say environment variables override CLI flags (use-a-portal-project-key, V1). gateway/run_gateway.sh passes no `--projectKey`. | — |
 | C23 | README warns not to expose `/mcp` without auth | SUPPORTED | The project key "does **not** authenticate individual Graft invocations" (Graftcode docs, V1). In the MCP spec, authorization is OPTIONAL and servers SHOULD authenticate (MCP spec 2026-07-28, V1). No gg `/mcp` auth page was found. | Keep the warning. Put gg behind an authenticating reverse proxy. |
 | C24 | Canonical JSON: "two semantically equal argument sets must produce byte-identical" output (vep/canonical.py:1-6) | PARTIAL | `json.dumps(sort_keys=True)` (canonical.py:25). It is **not** RFC 8785: numbers are not serialised per ECMAScript, `1.0` ≠ `1` (P6), and there is no Unicode normalisation. RFC 8785 is Informational, Independent stream (V2). The impact is low because every current parameter is a string, enum, or datetime that VEP normalises first. | Document this as "deterministic JSON, not JCS", or adopt a JCS library if numeric parameters appear. |
@@ -140,10 +153,10 @@ Tally: SUPPORTED = C5, C6, C12, C13, C15, C16, C20, C22, C23 (9). PARTIAL = C2, 
 
 | P | Fix | Effort |
 |---|---|---|
-| P0-1 | Optimistic concurrency: return a `version`/`updated_at` from preview, pass `expected_version` on commit, and have the backend reject on mismatch. Compensation must also be conditional on the post-commit version. This fixes P3/P3b and makes "two-phase" honest. | 0.5–1 day |
-| P0-2 | Idempotency key from (task, step index or tool-call id). Keep the args hash for the conflict check only. Surface `idempotent_replay` as a distinct non-`ok` status to the agent. Fixes P4. | 2–4 h |
-| P0-3 | Rewrite README "honest precision claim" bullets (a)–(c) with the qualifiers in §4 until the fixes land. | 30 min |
-| P0-4 | Write-ahead ledger entry (`intent` with key) before commit, plus start-up reconciliation against the backend `idempotency` table. Fixes P5. | 0.5 day |
+| P0-1 | **DONE.** Optimistic concurrency: return a `version`/`updated_at` from preview, pass `expected_version` on commit, and have the backend reject on mismatch. Compensation must also be conditional on the post-commit version. This fixes P3/P3b and makes "two-phase" honest. | 0.5–1 day |
+| P0-2 | **DONE.** Idempotency key from (task, step index or tool-call id). Keep the args hash for the conflict check only. Surface `idempotent_replay` as a distinct non-`ok` status to the agent. Fixes P4. | 2–4 h |
+| P0-3 | **DONE.** Rewrite README "honest precision claim" bullets (a)–(c) with the qualifiers in §4 until the fixes land. | 30 min |
+| P0-4 | **DONE.** Write-ahead ledger entry (`intent` with key) before commit, plus start-up reconciliation against the backend `idempotency` table. Fixes P5. | 0.5 day |
 | P1-1 | Ledger anchoring: record entry count and head hash in `task_end`, and publish the head hash externally (git commit or signed timestamp). Optionally add an HMAC with a key held off-host. Fixes P1/P2 to the extent possible. | 0.5 day |
 | P1-2 | Eval statistics: compute CIs over scenarios (cluster bootstrap), use a paired bootstrap for A/B, and McNemar exact for binary outcomes. Report the rule-of-three bound when the count is 0. | 2–4 h |
 | P1-3 | Run the live evals (k=5, both arms). Add a held-out split of scenarios written by someone else, since all 124 were authored alongside the code (leakage risk). | 1 day + API cost |
@@ -182,7 +195,7 @@ Tally: SUPPORTED = C5, C6, C12, C13, C15, C16, C20, C22, C23 (9). PARTIAL = C2, 
 - **Benchmark comparison.** tau-bench scores final DB state against an annotated goal and reports pass^k (V2). VEP follows both. Unlike tau-bench, VEP has no simulated user, so multi-turn clarification is scored only on the first response.
 
 ### D. Code-level verification
-- The offline suite passed earlier in this session: 234 passed, 4 skipped. That was before `tests/test_agent_wiring.py` was added. See the final run in §7.
+- Final offline run (2026-12-15): ruff clean, `mypy --strict vep` clean, pytest **245 passed, 4 skipped** (the skips are live-only tests that need gg or an API key). The 245 include the 7 known-weakness probes, which pass *because* the weaknesses exist.
 - **Claims with no test:** consensus benefit (C14); A/B statistics (C19); live gg schema equality (C2); `make replay` after a crash (now P5); concurrent writers (now P3/P3b).
 - **Races.** Preview and commit are not atomic (P3). Pre-state reads (`StateView.pin`, guard.py:234) and preconditions are TOCTOU, although the backend re-checks its own rules inside `BEGIN IMMEDIATE`. `Ledger.append` caches `_prev`/`_seq` in memory and has no file lock, so two processes on one ledger fork the chain (vep/ledger.py:47-63; flagged by the in-code `ponytail:` comment).
 - **Non-deterministic fields.** The ledger's `ts` and `latency_ms` and the DB's `created_at`/`updated_at` are excluded from fingerprints via `strip_volatile`. Comment and ticket IDs are sequential, so replay is deterministic only if replay order and seed match.
@@ -258,7 +271,7 @@ Access date for all entries is 2026-12-15. V1 = page text read. V2 = confirmed v
 ## 7. Confidence statement
 
 **Checked by execution.**
-- The six probes in `tests/test_known_weaknesses.py`.
+- The seven probes in `tests/test_known_weaknesses.py` (P1-P6, plus P3b).
 - The earlier offline test suite and demos.
 - The CI-bound arithmetic.
 
@@ -271,4 +284,4 @@ Access date for all entries is 2026-12-15. V1 = page text read. V2 = confirmed v
 - **Full text of most papers.** Most publisher sites refused automated fetches, so those sources are V2 (metadata and claims confirmed through search results only).
 - **Mutation score.** See the status line below.
 
-**Mutation testing status:** see the README "Quality gates" section.
+**Mutation testing status:** the run is partial: 1,433 of 1,772 mutants tested, 912 killed, 521 survived, a score of 63.6%. That is below the 70% target. The 339 untested mutants could move the score either way. The timeout left one mutant on disk, in `vep/oracle.py:166`. It was restored from mutmut's `.bak` file, and every `vep/*.py` file was then diffed against a pre-run copy and found clean.

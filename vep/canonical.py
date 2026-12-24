@@ -12,7 +12,8 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-VOLATILE_FIELDS = frozenset({"created_at", "updated_at"})
+# version: backend-side content hash used for optimistic concurrency; derived, never compared
+VOLATILE_FIELDS = frozenset({"created_at", "updated_at", "version"})
 
 
 class CanonicalisationError(ValueError):
@@ -30,9 +31,11 @@ def sha256_hex(data: str | bytes) -> str:
     return hashlib.sha256(data.encode("utf-8") if isinstance(data, str) else data).hexdigest()
 
 
-def idempotency_key(method: str, canonical_args: dict[str, Any], task_id: str) -> str:
-    """Deterministic: hash(method + canonical args + task id)."""
-    return "vep-" + sha256_hex(canonical_json([method, canonical_args, task_id]))[:40]
+def idempotency_key(method: str, canonical_args: dict[str, Any], task_id: str, step: int | str) -> str:
+    """Deterministic per call site: hash(method + canonical args + task id + step index).
+    The step index keeps two intentional identical calls in one task distinct, while a
+    retry of the same step (or a resumed task replaying its steps in order) reuses its key."""
+    return "vep-" + sha256_hex(canonical_json([method, canonical_args, task_id, step]))[:40]
 
 
 def iso_utc(value: str, field: str) -> str:

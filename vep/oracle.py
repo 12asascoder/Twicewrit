@@ -96,7 +96,7 @@ class Oracle:
         for s in sd.SLOTS:
             o.engineers[s["engineer_id"]]["oncall_slots"].append({"id": s["id"], "start_at": s["start_at"], "end_at": s["end_at"]})
         for t in sd.TICKETS:
-            o.tickets[t["id"]] = {**t, "created_at": sd.TS, "updated_at": sd.TS, "XXcommentsXX": []}
+            o.tickets[t["id"]] = {**t, "created_at": sd.TS, "updated_at": sd.TS, "comments": []}
         for c in sd.COMMENTS:
             o.tickets[c["ticket_id"]]["comments"].append({"id": c["id"], "author": c["author"], "body": c["body"], "created_at": sd.TS})
         return o
@@ -123,7 +123,7 @@ class Oracle:
             if key is not None and (not isinstance(key, str) or not 1 <= len(key) <= 200):
                 raise _E("VALIDATION_ERROR", "idempotency_key")
             h = sha256_hex(json.dumps(a, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str))
-            if key is not None and not dry and key in self.idem:
+            if key is not None and key in self.idem:
                 m, ah, resp = self.idem[key]
                 if m != method or ah != h:
                     raise _E("IDEMPOTENCY_CONFLICT")
@@ -152,6 +152,18 @@ class Oracle:
         if eid not in self.engineers:
             raise _E("NOT_FOUND")
         return self.engineers[eid]
+
+    @staticmethod
+    def _check_version(t: dict[str, Any], expected: Any) -> None:
+        """Same optimistic-concurrency rule as the backend: content hash, no timestamps."""
+        if expected is None:
+            return
+        if not isinstance(expected, str):
+            raise _E("VALIDATION_ERROR", "expected_version")
+        core = {k: t[k] for k in ("id", "title", "description", "priority", "status", "requester", "assignee")}
+        core["comments"] = [[c["id"], c["author"], c["body"]] for c in t["comments"]]
+        if expected != sha256_hex(json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=False))[:16]:
+            raise _E("VERSION_CONFLICT")
 
     def _view(self, t: dict[str, Any]) -> dict[str, Any]:
         return copy.deepcopy(t)
@@ -223,10 +235,11 @@ class Oracle:
         self.tickets[tid] = {"id": tid, **f, "created_at": _TS, "updated_at": _TS, "comments": []}
         return [{"op": "insert", "table": "tickets", "key": tid, "changes": {k: [None, v] for k, v in f.items()}}], self._view(self.tickets[tid])
 
-    def _update_ticket_status(self, ticket_id: Any, new_status: Any) -> tuple[list[Any], Any]:
+    def _update_ticket_status(self, ticket_id: Any, new_status: Any, expected_version: Any = None) -> tuple[list[Any], Any]:
         tid = _pat(ticket_id, "ticket_id", TICKET_ID)
         new = _enum(new_status, "new_status", STATUSES)
         t = self._need_ticket(tid)
+        self._check_version(t, expected_version)
         cur = t["status"]
         if new == cur:
             return [], self._view(t)
@@ -235,10 +248,11 @@ class Oracle:
         t["status"] = new
         return [{"op": "update", "table": "tickets", "key": tid, "changes": {"status": [cur, new]}}], self._view(t)
 
-    def _assign_ticket(self, ticket_id: Any, engineer_id: Any) -> tuple[list[Any], Any]:
+    def _assign_ticket(self, ticket_id: Any, engineer_id: Any, expected_version: Any = None) -> tuple[list[Any], Any]:
         tid = _pat(ticket_id, "ticket_id", TICKET_ID)
         eid = _pat(engineer_id, "engineer_id", ENGINEER_ID)
         t = self._need_ticket(tid)
+        self._check_version(t, expected_version)
         if t["status"] == "closed":
             raise _E("TICKET_CLOSED")
         if not self._need_engineer(eid)["available"]:
@@ -252,13 +266,14 @@ class Oracle:
             t[k] = new
         return ([{"op": "update", "table": "tickets", "key": tid, "changes": ch}] if ch else []), self._view(t)
 
-    def _add_comment(self, ticket_id: Any, author: Any, body: Any) -> tuple[list[Any], Any]:
+    def _add_comment(self, ticket_id: Any, author: Any, body: Any, expected_version: Any = None) -> tuple[list[Any], Any]:
         f = {
             "ticket_id": _pat(ticket_id, "ticket_id", TICKET_ID),
             "author": _s(author, "author", 1, 200),
             "body": _s(body, "body", 1, 4000),
         }
         t = self._need_ticket(f["ticket_id"])
+        self._check_version(t, expected_version)
         if t["status"] == "closed":
             raise _E("TICKET_CLOSED")
         cid = max((c["id"] for x in self.tickets.values() for c in x["comments"]), default=0) + 1

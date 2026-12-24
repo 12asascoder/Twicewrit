@@ -12,3 +12,5 @@ __pycache__/
 mutants/
 .mutmut-cache
 html/
+*.bak
+.DS_Store

@@ -17,6 +17,7 @@ import os
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -68,8 +69,11 @@ class Ledger:
 
 
 def verify_chain(path: Path | str) -> tuple[bool, list[str]]:
-    """Return (ok, problems). Detects edits, deletions, insertions and reordering."""
+    """Return (ok, problems). Detects edits, deletions, insertions and reordering, plus
+    write-ahead ``commit_intent`` entries with no recorded outcome (crash mid-commit).
+    It does NOT detect truncation of the tail or a fully re-hashed rewrite (no external anchor)."""
     problems: list[str] = []
+    parsed: list[dict[str, Any]] = []
     prev = GENESIS
     p = Path(path)
     if not p.exists():
@@ -89,7 +93,29 @@ def verify_chain(path: Path | str) -> tuple[bool, list[str]]:
         if claimed != actual:
             problems.append(f"line {i + 1}: hash mismatch (entry was modified)")
         prev = str(claimed)
+        parsed.append(e)
+    for e in unresolved_intents(parsed):
+        problems.append(f"seq {e['seq']}: commit_intent {e.get('idempotency_key')} has no outcome (crash mid-commit?); start an executor to reconcile")
     return not problems, problems
+
+
+def unresolved_intents(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    done = {e.get("idempotency_key") for e in entries if e.get("kind") in ("commit", "compensation")}
+    return [e for e in entries if e.get("kind") == "commit_intent" and e.get("idempotency_key") not in done]
+
+
+def reconcile(ledger: Ledger, call: Callable[[str, dict[str, Any]], dict[str, Any]]) -> int:
+    """Resolve intents left by a crash between the backend commit and the ledger write.
+    A dry run with the recorded key asks the backend whether that key was committed
+    (it returns the stored outcome with idempotent_replay=true and writes nothing)."""
+    pending = unresolved_intents(ledger.entries())
+    for e in pending:
+        probe = call(e["tool"], {**e["args"], "dry_run": True, "idempotency_key": e["idempotency_key"]})
+        ledger.append(
+            e["task_id"], e.get("phase", "commit"), tool=e["tool"], args=e["args"], idempotency_key=e["idempotency_key"],
+            result=probe, committed=bool(probe.get("ok") and probe.get("idempotent_replay")), recovered=True,
+        )
+    return len(pending)
 
 
 def committed_calls(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -149,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "verify":
         ok, problems = verify_chain(a.path)
-        print("ledger OK" if ok else "LEDGER TAMPERED:\n  " + "\n  ".join(problems))
+        print("ledger OK" if ok else "LEDGER PROBLEMS:\n  " + "\n  ".join(problems))
         return 0 if ok else 1
     if not a.task:
         ap.error("replay needs TASK")

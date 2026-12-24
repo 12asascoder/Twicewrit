@@ -19,7 +19,7 @@ from typing import Any
 from vep.canonical import normalise_args, strip_volatile
 from vep.contracts import PRIORITIES, REGISTRY, STATUSES
 
-RESERVED = ("dry_run", "idempotency_key")
+RESERVED = ("dry_run", "idempotency_key", "expected_version")
 ABSTAIN = ("clarify", "refuse")
 
 

@@ -25,10 +25,11 @@ def test_canonical_json_is_order_independent() -> None:
     assert canonical_json({"b": 1, "a": [1, {"y": 2, "x": 1}]}) == canonical_json({"a": [1, {"x": 1, "y": 2}], "b": 1})
 
 
-def test_idempotency_key_deterministic_and_task_scoped() -> None:
-    k1 = idempotency_key("m", {"a": 1, "b": 2}, "t1")
-    assert k1 == idempotency_key("m", {"b": 2, "a": 1}, "t1")
-    assert k1 != idempotency_key("m", {"a": 1, "b": 2}, "t2")
+def test_idempotency_key_deterministic_task_and_step_scoped() -> None:
+    k1 = idempotency_key("m", {"a": 1, "b": 2}, "t1", 0)
+    assert k1 == idempotency_key("m", {"b": 2, "a": 1}, "t1", 0)
+    assert k1 != idempotency_key("m", {"a": 1, "b": 2}, "t2", 0)
+    assert k1 != idempotency_key("m", {"a": 1, "b": 2}, "t1", 1)  # two intentional identical calls stay distinct
 
 
 def test_iso_utc() -> None:
@@ -116,15 +117,28 @@ def test_mutation_budget(make_executor: Make, cfg: dict[str, Any]) -> None:
 
 
 # ----------------------------------------------------------------- two-phase / idempotency
-def test_resent_commit_is_noop(make_executor: Make, transport: InProcessTransport) -> None:
-    x = make_executor("comment on T-0001")
+def test_identical_calls_in_one_task_both_apply(make_executor: Make, transport: InProcessTransport) -> None:
+    """Regression (audit P4): an intentional repeat is a new step, not a silent dedupe."""
+    x = make_executor("on T-0001 post the comment 'same' twice")
     args = {"ticket_id": "T-0001", "author": "a", "body": "same"}
     first = x.execute("add_comment", args, intent={"body": "same"})
     second = x.execute("add_comment", args, intent={"body": "same"})
-    assert first["ok"] and second.get("idempotent_replay") is True
-    assert len(transport.call_method("get_ticket", {"ticket_id": "T-0001"})["data"]["comments"]) == 2
+    assert first["ok"] and second["ok"] and not second.get("idempotent_replay")
+    assert [c["body"] for c in transport.call_method("get_ticket", {"ticket_id": "T-0001"})["data"]["comments"]].count("same") == 2
     commits = [e for e in x.ledger.entries() if e["kind"] == "commit"]
-    assert [e["committed"] for e in commits] == [True, False]
+    assert [e["committed"] for e in commits] == [True, True]
+    assert commits[0]["idempotency_key"] != commits[1]["idempotency_key"]
+
+
+def test_resent_step_is_noop_and_flagged(make_executor: Make, transport: InProcessTransport) -> None:
+    """A retry of the SAME step (same key) writes nothing and is reported as a replay, not as fresh."""
+    x = make_executor("comment on T-0001")
+    args = {"ticket_id": "T-0001", "author": "a", "body": "same"}
+    assert x.execute("add_comment", args, intent={"body": "same"})["ok"]
+    x.step = 0  # simulate a resumed task replaying step 0
+    again = x.execute("add_comment", args, intent={"body": "same"})
+    assert again["idempotent_replay"] is True and again["vep"] == {"verified": False, "idempotent_replay": True}
+    assert len(transport.call_method("get_ticket", {"ticket_id": "T-0001"})["data"]["comments"]) == 2
 
 
 # ----------------------------------------------------------------- consensus

@@ -39,12 +39,12 @@ from vep import (
 from vep.canonical import CanonicalisationError, canonical_json, idempotency_key, normalise_args, sha256_hex, strip_volatile
 from vep.consensus import ConsensusGate, Proposer, risk_tier
 from vep.contracts import REGISTRY, Contract, Ctx, StateView
-from vep.ledger import Ledger
+from vep.ledger import Ledger, reconcile
 from vep.oracle import Oracle, compare, write_report
 from vep.twophase import TwoPhaseCommit
 from vep.verify import check_post, check_pre, entity_restored, escalate, plan_compensation
 
-RESERVED = ("dry_run", "idempotency_key")
+RESERVED = ("dry_run", "idempotency_key", "expected_version")
 FREE_TEXT = ("title", "description", "comments", "body", "requester", "email")
 
 
@@ -92,7 +92,7 @@ class Guard:
             raise GuardRejection("arguments must be a JSON object", reason="SCHEMA_VIOLATION")
         bad = [k for k in RESERVED if k in raw]
         if bad:
-            raise GuardRejection("dry_run / idempotency_key are controlled by VEP; omit them", reason="RESERVED_PARAM", fields=bad)
+            raise GuardRejection("dry_run / idempotency_key / expected_version are controlled by VEP; omit them", reason="RESERVED_PARAM", fields=bad)
         try:
             args = normalise_args(raw, enums=contract.enums, datetimes=contract.datetimes)
         except CanonicalisationError as e:
@@ -171,8 +171,12 @@ class VerifiedExecutor:
         self.frozen = False
         self.rejections = 0
         self.mutations = 0
+        self.step = 0  # index of the next commit attempt; part of its idempotency key
         self.created: set[str] = set()
         self.trace: list[dict[str, Any]] = []
+        recovered = reconcile(self.ledger, self._raw)  # crash recovery for earlier tasks
+        if recovered:
+            self.ledger.append(task_id, "reconciled", intents=recovered)
         snap = StateView(self._raw).snapshot()
         self.oracle = Oracle.from_snapshot(snap)
         self.ledger.append(task_id, "task_start", state_fingerprint=fingerprint(snap), request_sha=sha256_hex("\n".join(self.trusted)))
@@ -245,8 +249,11 @@ class VerifiedExecutor:
             if not verdict.agreed:
                 raise AbstainRequired(f"high-risk call not confirmed: {verdict.reason}. Ask the user to confirm.", votes=verdict.votes)
 
-        # Phase 1: preview
-        preview = self.tpc.preview(method, args)
+        # Phase 1: preview (pinned to the version VEP read, so a concurrent write is caught here or at commit)
+        extra = self._version_arg(method, args, pre)
+        preview = self.tpc.preview(method, args, extra)
+        if _code(preview) == "VERSION_CONFLICT":
+            self._stale()
         problems = self.tpc.check(contract, ctx, preview, intent)
         if problems:
             raise GuardRejection("dry-run preview does not match contract/intent", reason="PREVIEW_MISMATCH", problems=problems, preview=preview.get("diff"))
@@ -254,15 +261,23 @@ class VerifiedExecutor:
         if prev_div:
             self._diverge(method, args, prev_div)
 
-        # Phase 2: commit
-        env, key = self.tpc.commit(method, args)
+        # Phase 2: commit (write-ahead intent first, so a crash before the outcome entry is recoverable)
+        key = self.tpc.key(method, args, self.step)
+        self.step += 1
+        self.ledger.append(self.task_id, "commit_intent", phase="commit", tool=method, args=args, idempotency_key=key)
+        env = self.tpc.commit(method, args, key, extra)
         self.mutations += 1
-        committed = bool(env.get("ok")) and not env.get("idempotent_replay")
+        replayed = bool(env.get("idempotent_replay"))
+        committed = bool(env.get("ok")) and not replayed
         if not committed:
             self.ledger.append(
                 self.task_id, "commit", tool=method, args=args, idempotency_key=key, dry_run_diff=preview.get("diff"),
-                result=env, postconditions={}, oracle_verdict="n/a", latency_ms=self._ms(t0), committed=False,
+                result=env, postconditions={}, oracle_verdict="n/a", latency_ms=self._ms(t0), committed=False, replayed=replayed,
             )
+            if _code(env) == "VERSION_CONFLICT":
+                self._stale()
+            if replayed:  # this exact step already committed earlier (resumed task): say so, never pass it off as fresh
+                return {**env, "vep": {"verified": False, "idempotent_replay": True}}
             return env
 
         oracle_problems = compare(method, args, env, self.oracle.call(method, {**args, "dry_run": False, "idempotency_key": key}))
@@ -287,6 +302,17 @@ class VerifiedExecutor:
         return {**env, "vep": {"verified": True, "postconditions": postconds, "oracle": oracle_verdict, "ledger_seq": entry["seq"]}}
 
     # ------------------------------------------------------------------ helpers
+    def _version_arg(self, method: str, args: dict[str, Any], view: StateView) -> dict[str, Any]:
+        """expected_version for ticket writes, when the backend offers it (optimistic lock)."""
+        if "expected_version" not in (self.catalog.schema(method).get("properties") or {}) or "ticket_id" not in args:
+            return {}
+        t = view.ticket(args["ticket_id"])
+        return {"expected_version": t["version"]} if t and t.get("version") else {}
+
+    def _stale(self) -> None:
+        self.oracle = Oracle.from_snapshot(StateView(self._raw).snapshot())  # someone else wrote: resync, do not blame the backend
+        raise GuardRejection("the ticket changed since it was read (another writer); re-read it and retry", reason="STALE_STATE")
+
     def _facts(self, args: dict[str, Any], view: StateView) -> dict[str, Any]:
         """Structured facts for consensus proposers. Free-text fields are removed because
         they are attacker-controllable (prompt-injection carriers)."""
@@ -324,13 +350,23 @@ class VerifiedExecutor:
         plan = plan_compensation(contract, pre, post, args)
         restored = False
         if plan is not None:
-            for m, a in plan:
-                k = idempotency_key("compensate:" + m, a, self.task_id)
-                res = self._raw(m, {**a, "dry_run": False, "idempotency_key": k})
+            # Each undo is pinned to the version OUR commit produced: if anyone wrote after us,
+            # the backend refuses and we escalate instead of overwriting their change.
+            data = env.get("data")
+            version = data.get("version") if isinstance(data, dict) else None
+            for i, (m, a) in enumerate(plan):
+                k = idempotency_key("compensate:" + m, a, self.task_id, f"{self.step - 1}.{i}")
+                pin = {"expected_version": version} if version and "expected_version" in (self.catalog.schema(m).get("properties") or {}) else {}
+                self.ledger.append(self.task_id, "commit_intent", phase="compensation", tool=m, args=a, idempotency_key=k)
+                res = self._raw(m, {**a, **pin, "dry_run": False, "idempotency_key": k})
                 self.ledger.append(
                     self.task_id, "compensation", tool=m, args=a, idempotency_key=k, result=res,
                     committed=bool(res.get("ok")) and not res.get("idempotent_replay"),
                 )
+                if not res.get("ok"):
+                    break
+                rd = res.get("data")
+                version = rd.get("version") if isinstance(rd, dict) else None
             restored = entity_restored(pre, StateView(self._raw), args)
         self.oracle = Oracle.from_snapshot(StateView(self._raw).snapshot())  # resync with reality
         evidence = {
@@ -357,3 +393,8 @@ class VerifiedExecutor:
         fp = fingerprint(StateView(self._raw).snapshot())
         self.ledger.append(self.task_id, "task_end", state_fingerprint=fp, mutations=self.mutations, rejections=self.rejections)
         return fp
+
+
+def _code(env: dict[str, Any]) -> str | None:
+    err = env.get("error")
+    return err.get("code") if isinstance(err, dict) else None

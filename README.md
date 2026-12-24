@@ -3,17 +3,18 @@
 An AI agent runs an IT helpdesk backend through **Graftcode**. The backend's public static
 methods are exposed by Graftcode Gateway (`gg`) as MCP tools at `/mcp`. There are no
 hand-written tool wrappers, no custom REST layer and no manual tool schemas. On top of that
-sits **VEP**, a deterministic safety and precision layer. Its goal is that **no incorrect or
-unverified state change goes undetected**.
+sits **VEP**, a deterministic safety and precision layer. Its goal is that no incorrect or
+unverified state change goes undetected. The guarantees below hold within the bounds stated in
+[Limitations](#limitations), and [docs/AUDIT.md](docs/AUDIT.md) tests that boundary.
 
 ## The honest precision claim
 
-**We do not claim the LLM is 100% correct.** We guarantee four things:
+**We do not claim the LLM is 100% correct.** For calls routed through `VerifiedExecutor`, VEP does four things:
 
-- **(a) Every call is checked before it runs.** It is validated against the gateway's discovered JSON schema and against the method's contract.
-- **(b) Every mutation is checked after it runs.** VEP verifies its postconditions and compares it against a shadow oracle.
-- **(c) Failures are never silently accepted.** They are rolled back, or escalated to a human with an evidence bundle.
-- **(d) Precision is measured.** A reproducible eval harness publishes the numbers, and no number in this repo is typed by hand.
+- **(a) Every agent-issued call is checked before it runs.** It is validated against the tool schema discovered from the gateway and against the method's contract. Ticket writes are pinned to the version VEP read, so if another writer gets in first the write is refused (`STALE_STATE`) instead of being applied on top of their change.
+- **(b) Every fresh mutation is checked after it runs.** VEP verifies its postconditions and compares the result against a shadow oracle. A retried step that the backend de-duplicates is flagged `idempotent_replay`, not reported as a new verified write.
+- **(c) Detected failures are not silently accepted.** They are compensated, and each undo is pinned to the version VEP's own commit produced, so it can never overwrite a later writer. If compensation is unsafe, the failure is escalated to a human with an evidence bundle. "Detected" means detected by the contracts and the oracle: a bug the backend and the oracle share is invisible to both.
+- **(d) Precision is to be measured, not asserted.** The eval harness is reproducible and no number in this repo is typed by hand. **No LLM eval has been run yet**, so there are no precision numbers.
 
 VEP narrows *what can go wrong unnoticed*. It does not make the model smarter. See [Limitations](#limitations).
 
@@ -98,11 +99,11 @@ Global invariants are checked after every mutation: enums are valid, assignees r
 |---|---|---|---|
 | 1 | Contract Registry | `vep/contracts.py` | Single source of truth: `requires`, `ensures`, `invariants`, `mutates`, expected `effect`, `target`, `compensation`. |
 | 2 | Guard | `vep/guard.py` | Admission control. It checks the whitelist, rejects reserved params, canonicalises (trim, enum spelling, ISO-8601 to UTC, naive times rejected), and validates against the schema **discovered from the gateway**. It then checks id formats, preconditions (via read-only MCP calls) and injection scope. Rejections are machine-readable so the LLM can retry; after `max_retries` the task escalates. |
-| 3 | Two-Phase Commit | `vep/twophase.py` | Runs a `dry_run` first. The diff must equal the contract's expected effect **and** the agent's declared `vep_intent`. It then commits with key `hash(method + canonical args + task id)`, so a re-sent commit is a no-op. |
+| 3 | Preview-then-commit ("two-phase") | `vep/twophase.py` | Runs a `dry_run` first. The diff must equal the contract's expected effect **and** the agent's declared `vep_intent`. Both the preview and the commit carry `expected_version` (an optimistic lock; the backend rejects the write if the ticket changed), so there is no gap between check and use. The idempotency key is `hash(method + canonical args + task id + step index)`: a retried step is a no-op, while two intentional identical calls stay two calls. This is not distributed 2PC; it is one resource with an optimistic lock. |
 | 4 | Shadow Oracle | `vep/oracle.py` | An independent in-memory re-implementation of the business rules. Every real call is replayed on it, and both responses and the touched entities' state are compared. A mismatch raises `DivergenceAlert`, freezes the task's mutations and writes a report. This catches **backend bugs**, not only agent mistakes. |
-| 5 | Post-verify / rollback | `vep/verify.py` | Re-reads state via read-only tools and asserts `ensures` and the invariants. On failure it runs per-field compensations, or escalates with an evidence bundle (`logs/escalations/`). |
+| 5 | Post-verify / rollback | `vep/verify.py` | Re-reads state via read-only tools and asserts `ensures` and the invariants. On failure it runs per-field compensations, each pinned to the post-commit version so it never overwrites a later writer. Otherwise it escalates with an evidence bundle (`logs/escalations/`). |
 | 6 | Self-consistency gate | `vep/consensus.py` | High-risk calls need **k=3 unanimous** independent proposals (temperature 0.7). Proposers see only the user's words plus structured facts with free-text fields removed. Otherwise VEP abstains and the agent asks the user. Configure in `vep.config.yaml`. |
-| 7 | Tamper-evident ledger | `vep/ledger.py` | Append-only JSONL. Each entry stores the previous entry's SHA-256. `make verify-ledger` checks the chain, and `make replay TASK=<id>` rebuilds a fresh DB and compares state fingerprints. |
+| 7 | Tamper-evident ledger | `vep/ledger.py` | Append-only JSONL. Each entry stores the previous entry's SHA-256. A `commit_intent` entry is written *before* every commit, and an executor that starts after a crash reconciles any intent left without an outcome, by asking the backend whether that key was committed. `make verify-ledger` checks the chain and flags unresolved intents. `make replay TASK=<id>` rebuilds a fresh DB and compares state fingerprints. The chain is **not** anchored externally, so truncating the tail or re-hashing the whole file is not detected. |
 | 8 | Injection hardening | `guard.py`, `prompts.py`, `consensus.py` | Tool results are wrapped as `untrusted_tool_output`. **Scope rule:** mutations may only target entities named in the *user's* messages, or created in this task. Policy is a frozen object loaded from config, never from data. A per-task mutation budget limits blast radius. |
 
 ### Worked example (real output of `make demo` / `make demo-bug`)
@@ -188,7 +189,7 @@ The full version is in [docs/threat_model.md](docs/threat_model.md).
 - **Hallucinated or misspelled arguments.** Canonicalisation, the schema, preconditions and the dry-run intent check catch these.
 - **Backend bugs.** The shadow oracle and postconditions catch them, followed by compensation or escalation.
 - **Lost or duplicated commits.** Deterministic idempotency keys handle these.
-- **Log tampering.** The hash chain detects it.
+- **Log tampering.** The hash chain detects edits, insertions and reordering, and write-ahead intents expose a missing commit outcome. It does **not** detect tail truncation or a full re-hash by someone with write access; that needs an external anchor (see AUDIT P1-1).
 - **Exposed `/mcp`.** **Do not expose `/mcp` publicly without auth.** The Graftcode docs describe no built-in authentication for `/mcp`. Bind it to localhost or put an authenticating reverse proxy in front of it (`MCP_AUTH_TOKEN` sends a bearer header for that case).
 - **Secrets.** Keep them only in `.env` (git-ignored). Errors are redacted, `make check-secrets` scans the tree, and CI runs the scan.
 - **Least privilege.** Read-only tools are always allowed. Mutating tools must be whitelisted in `vep.config.yaml` under `tools.allowed_mutations`.
@@ -200,7 +201,11 @@ These are things VEP **cannot** guarantee:
 - **Wrong-but-valid user intent.** If the user asks for the wrong thing, VEP executes it correctly. Contracts verify *how* a change is made, not *whether* the user wanted it. Consensus reduces misreadings on high-risk calls but cannot eliminate them.
 - **A contract and oracle that share a misunderstanding.** If both encode the same wrong rule, they agree and the error passes. The oracle is independent *code*, not an independent *specification*.
 - **Compensation is partial.** Inserts (tickets, comments, slots) have no public delete, so they escalate instead of rolling back. Restoring "unassigned" is also impossible because there is no unassign tool.
-- **Concurrency.** VEP assumes a single writer per task. Concurrent writers can cause false `DivergenceAlert`s or a race between dry-run and commit. Both fail closed, but they do fail.
+- **Concurrency.** Ticket writes and compensations use an optimistic lock (`expected_version`), so a concurrent writer causes `STALE_STATE`, never a lost update. On-call bookings and ticket creation are not version-pinned; the backend checks overlap inside its transaction instead. `Ledger` is single-process: two executors must not share one ledger file.
+- **Ledger anchoring.** No external anchor or key: tail truncation and full rewrites are undetectable (`tests/test_known_weaknesses.py`).
+- **The oracle is not independent of the specification.** It was written by the same author from the same rules as the backend. It catches implementation slips, not shared misunderstandings.
+- **Unmeasured.** No live LLM eval has been run. Even a perfect run on the 124 scenarios would bound the unsafe-commit rate only below about 2.4% (95%, rule of three), and below about 21% for the 14 adversarial scenarios.
+- **Writes only.** VEP gates writes, not reads: data disclosure through read results or the model's answer is out of scope.
 - **Scope is conservative.** Bulk requests by criteria ("assign all unassigned tickets") are refused until the user names the ids.
 - **Bypass.** Clients connected straight to `/mcp` (Claude Desktop, Cursor) do not go through VEP.
 - **Consensus is probabilistic and costs k extra LLM calls.** With no proposer configured, high-risk calls fail closed.
@@ -211,7 +216,7 @@ These are things VEP **cannot** guarantee:
 
 - **`make test`** runs ruff, `mypy --strict` on `vep/`, and every offline test: unit, contract, oracle-differential, hypothesis property-based (backend == oracle on random call sequences), schema-driven fuzzing, injection, ledger, and eval-harness tests.
 - **`make fuzz`** runs the property and fuzz tests with 1,500 examples each.
-- **`make mutmut`** runs mutation testing on `vep/` (config in `setup.cfg`). The **target score is ≥ 70% of mutants killed.** It has not been run yet; record the result here when it is.
+- **`make mutmut`** runs mutation testing on `vep/` (config in `setup.cfg`). The **target score is ≥ 70% of mutants killed.** **Partial run (2026-12-15, mutmut 2.5.1):** the 50-minute budget expired after 1,433 of 1,772 mutants. 912 were killed and 521 survived, a score of **63.6% of the mutants tested, below the 70% target**. The other 339 mutants were not tested. Run `make mutmut` with no time limit, then `mutmut results`, to see the survivors.
 - **CI** (`.github/workflows/ci.yml`) runs the secret scan, lint, types and offline tests on Python 3.11 and 3.13. It also runs the dataset-regeneration check and the `demo-bug` acceptance check. Live tests run only when `OPENAI_API_KEY` is set.
 
 ## Assumptions
@@ -257,7 +262,8 @@ graftcode-vep-agent/
 ├── evals/     build_dataset.py  run_evals.py  metrics.py  report.md  dataset/*.yaml (124)
 ├── tests/     test_backend.py  test_contracts.py  test_guard.py  test_oracle_differential.py
 │              test_property_based.py  test_mcp_discovery.py  test_injection.py
-│              test_agent_scenarios.py  test_ledger.py  test_evals.py  test_agent_wiring.py  conftest.py
+│              test_agent_scenarios.py  test_ledger.py  test_evals.py  test_agent_wiring.py  test_concurrency_recovery.py
+│              test_known_weaknesses.py  conftest.py
 ├── scripts/   seed_data.py  demo.py  check_secrets.py
 ├── docs/      architecture.md  threat_model.md
 └── data/  logs/               # git-ignored runtime state

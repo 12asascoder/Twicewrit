@@ -77,8 +77,8 @@ class TwoPhaseCommit:
         self.call = call
         self.task_id = task_id
 
-    def preview(self, method: str, args: dict[str, Any]) -> dict[str, Any]:
-        return self.call(method, {**args, "dry_run": True, "idempotency_key": None})
+    def preview(self, method: str, args: dict[str, Any], extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self.call(method, {**args, **(extra or {}), "dry_run": True, "idempotency_key": None})
 
     def check(self, contract: Contract, ctx: Ctx, preview: dict[str, Any], intent: dict[str, Any] | None) -> list[str]:
         if not preview.get("ok"):
@@ -87,9 +87,10 @@ class TwoPhaseCommit:
         expected = contract.effect(ctx) if contract.effect else []
         return effect_problems(expected, diff) + intent_problems(intent, diff)
 
-    def key(self, method: str, args: dict[str, Any]) -> str:
-        return idempotency_key(method, args, self.task_id)
+    def key(self, method: str, args: dict[str, Any], step: int) -> str:
+        return idempotency_key(method, args, self.task_id, step)
 
-    def commit(self, method: str, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
-        k = self.key(method, args)
-        return self.call(method, {**args, "dry_run": False, "idempotency_key": k}), k
+    def commit(self, method: str, args: dict[str, Any], key: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        """``extra`` carries expected_version: the backend rejects the write if the entity
+        changed since VEP read its pre-state (optimistic concurrency, no TOCTOU window)."""
+        return self.call(method, {**args, **(extra or {}), "dry_run": False, "idempotency_key": key})
