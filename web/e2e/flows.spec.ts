@@ -3,6 +3,9 @@ import { expect, Page, test } from "@playwright/test";
 async function signIn(page: Page) {
   await page.goto("/login");
   await page.getByRole("button", { name: "Continue as demo user" }).click();
+  await expect(page).not.toHaveURL(/\/login$/);
+  // the app reopens the last workspace, so ask for the chooser explicitly
+  await page.goto("/workspaces?choose=1");
   await expect(page.getByRole("heading", { name: "Choose a workspace" })).toBeVisible();
 }
 
@@ -54,7 +57,7 @@ test("the AI console reports failure honestly when no model is running", async (
   test.skip(!!process.env.TW_MODEL_UP, "a model is serving");
   await signIn(page);
   await open(page, "Acme Technologies");
-  await page.getByRole("link", { name: "AI console" }).click();
+  await page.getByRole("link", { name: "AI console", exact: true }).click();
   await page.getByLabel("Helpdesk request").fill("Assign ticket T-0002 to E-002");
   await page.getByRole("button", { name: "Run pipeline" }).click();
   await expect(page.getByRole("heading", { name: /Result: failed/ })).toBeVisible({ timeout: 30_000 });
