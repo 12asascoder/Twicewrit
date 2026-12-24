@@ -40,6 +40,28 @@ flowchart LR
 
 More diagrams (two-phase sequence, ledger chain) are in [docs/architecture.md](docs/architecture.md).
 
+## Running it on our own stack
+
+| Part | Primary | Backup |
+|---|---|---|
+| MCP server | `make serve` (`backend/server.py`, port 8090) | Graftcode gg (`make gateway`), used only when ours is unreachable and `GG_MCP_URL` is set |
+| Model | our own local model (`make serve-model`, port 8095) | OpenAI, **off** unless `VEP_EMERGENCY_OPENAI=1`, and then only when the local model fails |
+| Agent | `agent/main.py`, our own loop | none |
+
+A write is re-sent to the backup server only when it carries an idempotency key or is a dry
+run. Both servers must use the same database file.
+
+```bash
+make train-data                             # VEP-verified examples -> training/data/
+pip install -r requirements-train.txt       # mlx-lm, Apple Silicon
+make train                                  # downloads BASE, then LoRA fine-tunes it
+make serve-model
+```
+
+**No model has been trained or evaluated yet.** Until one is served, the agent cannot answer
+unless the emergency switch is on. The sections below that mention OpenAI as the agent or
+Graftcode as the only gateway describe the earlier design.
+
 ## Graftcode Portal and Project Key
 
 Everything in this section comes from the Graftcode docs. Anything we could not confirm is listed under [Needs verification](#needs-verification).

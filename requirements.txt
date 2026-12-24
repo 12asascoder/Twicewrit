@@ -3,7 +3,9 @@ pydantic>=2.7,<3
 jsonschema>=4.21
 python-dotenv>=1.0
 PyYAML>=6.0
-openai-agents>=0.27,<0.28
+mcp>=2,<3
+openai>=2
+uvicorn
 # Dev / test
 pytest>=8.0
 hypothesis>=6.100

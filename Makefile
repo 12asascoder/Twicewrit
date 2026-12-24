@@ -3,7 +3,7 @@ PY   ?= .venv/bin/python
 TASK ?=
 ARGS ?=
 
-.PHONY: setup seed gateway agent test lint typecheck unit eval fuzz mutmut verify-ledger replay check-secrets demo demo-bug dataset
+.PHONY: setup seed serve gateway serve-model train-data train agent test lint typecheck unit eval fuzz mutmut verify-ledger replay check-secrets demo demo-bug dataset
 
 setup:            ## create .venv, install dependencies, create .env from the template
 	python3 -m venv .venv
@@ -14,7 +14,21 @@ setup:            ## create .venv, install dependencies, create .env from the te
 seed:             ## (re)create data/helpdesk.db with deterministic seed data
 	$(PY) -m scripts.seed_data
 
-gateway:          ## run Graftcode Gateway (gg) -> MCP at http://localhost:$${GG_PORT:-8080}/mcp
+BASE ?= Qwen/Qwen3-4B
+
+serve:            ## our MCP server -> http://127.0.0.1:8090/mcp
+	$(PY) -m backend.server
+
+train-data:       ## verified training examples -> training/data/
+	$(PY) -m training.build_data $(ARGS)
+
+train:            ## LoRA on Apple Silicon (pip install -r requirements-train.txt; downloads BASE)
+	$(PY) -m mlx_lm lora --model $(BASE) --train --data training/data --adapter-path training/adapters
+
+serve-model:      ## serve the trained model on 127.0.0.1:8095
+	$(PY) -m mlx_lm server --model $(BASE) --adapter-path training/adapters --port 8095
+
+gateway:          ## BACKUP: run Graftcode Gateway (gg) -> MCP at http://localhost:$${GG_PORT:-8080}/mcp
 	./gateway/run_gateway.sh
 
 agent:            ## interactive agent (VEP mode). One-shot: make agent ARGS='--task "Close T-0009"'

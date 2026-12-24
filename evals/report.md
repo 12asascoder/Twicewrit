@@ -5,8 +5,8 @@
 To produce this report:
 
 ```bash
-cp .env.example .env        # set OPENAI_API_KEY
-make seed && make eval      # in-process transport; or start `make gateway` and set GG_MCP_URL
+make serve-model            # in another shell; set VEP_MODEL_URL in .env
+make seed && make eval      # in-process transport; or start `make serve` and set VEP_MCP_URL
 ```
 
 The harness runs every scenario in `evals/dataset/` (124 scenarios, 7 categories) k=5 times

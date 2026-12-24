@@ -21,24 +21,10 @@ jobs:
       - run: python -m venv .venv && .venv/bin/pip install -q -r requirements.txt
       - name: Secret scan
         run: make check-secrets
-      - name: Lint + mypy --strict vep/ + offline tests (live tests skip without secrets)
+      - name: Lint + mypy --strict vep/ + offline tests (live tests skip without a model)
         run: make test
       - name: Dataset matches its generator
         run: make dataset && git diff --exit-code evals/dataset
       - name: Acceptance - injected backend bug is caught and rolled back; ledger verifies
         run: make demo-bug && make verify-ledger
 
-  live:
-    # Live LLM scenarios. The tests skip themselves when OPENAI_API_KEY is empty (forks, PRs).
-    if: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-latest
-    env:
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      VEP_RUN_LIVE: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - run: python -m venv .venv && .venv/bin/pip install -q -r requirements.txt
-      - run: .venv/bin/python -m pytest tests/test_agent_scenarios.py

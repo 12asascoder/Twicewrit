@@ -14,3 +14,5 @@ mutants/
 html/
 *.bak
 .DS_Store
+training/data/
+training/adapters/

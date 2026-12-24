@@ -73,7 +73,7 @@ class McpHttpTransport:
 
         async def go() -> T:
             headers = {"Authorization": f"Bearer {self.token}"} if self.token else None
-            async with httpx2.AsyncClient(headers=headers, timeout=self.timeout) as http:
+            async with httpx2.AsyncClient(headers=headers, timeout=self.timeout) as http:  # noqa: SIM117
                 async with Client(streamable_http_client(self.url, http_client=http)) as client:
                     return await fn(client)
 

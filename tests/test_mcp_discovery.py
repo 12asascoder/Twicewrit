@@ -73,12 +73,9 @@ def test_no_hand_written_tool_definitions() -> None:
 
 @pytest.mark.skipif(os.environ.get("VEP_RUN_LIVE") != "1" or not os.environ.get("GG_MCP_URL"), reason="needs running gg (VEP_RUN_LIVE=1, GG_MCP_URL)")
 def test_live_gateway_lists_all_tools() -> None:
-    from agent.mcp_client import GatewayClient
+    from agent.mcp_client import McpHttpTransport
 
-    c = GatewayClient(os.environ["GG_MCP_URL"])
-    try:
-        cat = ToolCatalog.discover(c)
-        assert set(KNOWN_METHODS) <= set(cat.methods()), cat.methods()
-        assert c.call(cat.tool_name("get_ticket_stats"), {})["ok"] is True
-    finally:
-        c.close()
+    c = McpHttpTransport(os.environ["GG_MCP_URL"])
+    cat = ToolCatalog.discover(c)
+    assert set(KNOWN_METHODS) <= set(cat.methods()), cat.methods()
+    assert c.call(cat.tool_name("get_ticket_stats"), {})["ok"] is True

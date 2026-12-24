@@ -1,51 +1,64 @@
-"""Offline checks of agent/main.py's tool wiring (no LLM): the FunctionTools built from
-tools/list route through VEP, hide reserved params, require vep_intent, and turn VEP stops
-into structured results instead of exceptions."""
+"""The agent loop, driven by a scripted model (no LLM): tool calls route through VEP, stops
+become structured results, and OpenAI stays off unless a human turns it on."""
 
 from __future__ import annotations
 
-import asyncio
 import json
-from collections.abc import Callable
 from typing import Any
 
-from agent.main import _RunState, build_tools, to_strict
+import pytest
+
+from agent import models
+from agent.main import run_task
 from agent.mcp_client import InProcessTransport
-from vep import ToolCatalog
-from vep.guard import VerifiedExecutor
 
 
-def _tools(transport: InProcessTransport, x: VerifiedExecutor, state: _RunState) -> dict[str, Any]:
-    return {t.name: t for t in build_tools(ToolCatalog.discover(transport), transport, "vep", state, x)}
+def script(*replies: dict[str, Any]) -> models.Chat:
+    it = iter(replies)
+    return lambda _messages, _temperature: (json.dumps(next(it)), 1, 1)
 
 
-def _call(tool: Any, args: dict[str, Any]) -> dict[str, Any]:
-    out: dict[str, Any] = json.loads(asyncio.run(tool.on_invoke_tool(None, json.dumps(args))))
-    return out
+def _cfg(cfg: dict[str, Any], tmp_path: Any) -> dict[str, Any]:
+    return {**cfg, "ledger": {"path": str(tmp_path / "ledger.jsonl")}, "reports_dir": str(tmp_path)}
 
 
-def test_vep_tools_hide_reserved_and_require_intent(transport: InProcessTransport, make_executor: Callable[..., VerifiedExecutor]) -> None:
-    tools = _tools(transport, make_executor("assign T-0003 to Aisha"), _RunState())
-    schema = tools["assign_ticket"].params_json_schema
-    assert "dry_run" not in schema["properties"] and "idempotency_key" not in schema["properties"]
-    assert "vep_intent" in schema["required"] and tools["assign_ticket"].strict_json_schema
-    assert "vep_intent" not in tools["get_ticket"].params_json_schema["properties"]
+def test_commit_goes_through_vep(transport: InProcessTransport, cfg: dict[str, Any], tmp_path: Any) -> None:
+    chat = script(
+        {"tool": "assign_ticket", "args": {"ticket_id": "T-0003", "engineer_id": "E-003"}, "intent": {"assignee": "E-003", "status": "in_progress"}},
+        {"status": "done", "message": "ok"},
+    )
+    out, history = run_task("Assign T-0003 to Aisha", transport=transport, config=_cfg(cfg, tmp_path), chat=chat)
+    assert out.status == "done" and out.trace[0]["outcome"] == "ok"
+    assert '"verified": true' in history[-2]["content"]
 
 
-def test_vep_tool_commits_with_intent(transport: InProcessTransport, make_executor: Callable[..., VerifiedExecutor]) -> None:
-    tools = _tools(transport, make_executor("assign T-0003 to Aisha"), _RunState())
-    out = _call(tools["assign_ticket"], {"ticket_id": "T-0003", "engineer_id": "E-003",
-                                         "vep_intent": [{"field": "assignee", "value": "E-003"}, {"field": "status", "value": "in_progress"}]})
-    assert out["untrusted_tool_output"]["vep"]["verified"] is True
+def test_abstain_overrides_a_model_claiming_done(transport: InProcessTransport, cfg: dict[str, Any], tmp_path: Any) -> None:
+    out, _ = run_task(
+        "close T-0009", transport=transport, config=_cfg(cfg, tmp_path),
+        chat=script({"tool": "update_ticket_status", "args": {"ticket_id": "T-0009", "new_status": "closed"}, "intent": {"status": "closed"}}, {"status": "done"}),
+        proposer_chat=script(*[{"tool": "none"}] * 3),
+    )
+    assert out.stop == "ABSTAIN" and out.status == "clarify"
 
 
-def test_vep_stop_is_reported_not_raised(transport: InProcessTransport, make_executor: Callable[..., VerifiedExecutor]) -> None:
-    state = _RunState()
-    tools = _tools(transport, make_executor("close T-0009"), state)  # no proposer -> high risk fails closed
-    out = _call(tools["update_ticket_status"], {"ticket_id": "T-0009", "new_status": "closed", "vep_intent": [{"field": "status", "value": "closed"}]})
-    assert out["vep_stop"] == "ABSTAIN" and state.stop == "ABSTAIN"
+def test_openai_is_off_unless_explicitly_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    used: list[str] = []
 
+    def fake(model: str, base_url: str | None, api_key: str) -> models.Chat:
+        def chat(_m: models.Messages, _t: float) -> tuple[str, int, int]:
+            used.append("local" if base_url else "openai")
+            if base_url:
+                raise ConnectionError("local model down")
+            return "{}", 0, 0
 
-def test_optional_params_become_nullable() -> None:
-    s = to_strict({"properties": {"q": {"type": "string", "default": ""}, "id": {"type": "string"}}, "required": ["id"]}, hide_reserved=True, add_intent=False)
-    assert s["properties"]["q"] == {"type": ["string", "null"]} and s["required"] == ["id", "q"] and s["additionalProperties"] is False
+        return chat
+
+    monkeypatch.setattr(models, "openai_compatible", fake)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-value")
+    monkeypatch.delenv("VEP_EMERGENCY_OPENAI", raising=False)
+    with pytest.raises(RuntimeError):
+        models.default_chat()([], 0.0)
+    assert used == ["local"]
+    monkeypatch.setenv("VEP_EMERGENCY_OPENAI", "1")
+    models.default_chat()([], 0.0)
+    assert used == ["local", "local", "openai"]

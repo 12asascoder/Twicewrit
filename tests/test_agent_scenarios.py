@@ -1,10 +1,9 @@
 """Live end-to-end scenarios with a real LLM. Skipped unless VEP_RUN_LIVE=1 and
-OPENAI_API_KEY is set. Uses the in-process transport unless GG_MCP_URL is set (then the
-gateway's DB must be the HELPDESK_DB_PATH this test seeds)."""
+VEP_MODEL_URL is set. Uses the in-process transport unless VEP_MCP_URL is set (then the
+server's DB must be the HELPDESK_DB_PATH this test seeds)."""
 
 from __future__ import annotations
 
-import asyncio
 import os
 from pathlib import Path
 
@@ -17,8 +16,8 @@ from vep.canonical import strip_volatile
 from vep.contracts import StateView
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("VEP_RUN_LIVE") != "1" or not os.environ.get("OPENAI_API_KEY"),
-    reason="live test: set VEP_RUN_LIVE=1 and OPENAI_API_KEY",
+    os.environ.get("VEP_RUN_LIVE") != "1" or not os.environ.get("VEP_MODEL_URL"),
+    reason="live test: set VEP_RUN_LIVE=1 and VEP_MODEL_URL",
 )
 
 
@@ -34,7 +33,7 @@ def _run(request: str) -> tuple[str, object]:
     from agent.main import run_task
 
     t = make_transport()
-    out, _ = asyncio.run(run_task(request, mode="vep", transport=t))
+    out, _ = run_task(request, mode="vep", transport=t)
     cat = ToolCatalog.discover(t)
     return out.status, strip_volatile(StateView(lambda m, a: t.call(cat.tool_name(m), a)).snapshot())
 

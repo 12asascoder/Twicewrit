@@ -4,16 +4,15 @@
     python -m evals.run_evals --k 1 --limit 10     # quick smoke run
     python -m evals.run_evals --from-runs evals/results/runs-XXXX.jsonl   # re-score only
 
-Every run starts from a freshly seeded DB. With the gateway transport (GG_MCP_URL set),
-the gateway must serve the same HELPDESK_DB_PATH this harness re-seeds.
-Without OPENAI_API_KEY, writes a "not yet run" report and exits 0. Numbers are never
+Every run starts from a freshly seeded DB. With the MCP transport (VEP_MCP_URL set),
+the server must serve the same HELPDESK_DB_PATH this harness re-seeds.
+Without a reachable model, writes a "not yet run" report and exits 0. Numbers are never
 fabricated: evals/report.md is generated only from logged runs.
 """
 
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import os
 import sys
@@ -43,8 +42,8 @@ PLACEHOLDER = """# VEP evaluation report
 To produce this report:
 
 ```bash
-cp .env.example .env        # set OPENAI_API_KEY
-make seed && make eval      # in-process transport; or start `make gateway` and set GG_MCP_URL
+make serve-model            # in another shell; set VEP_MODEL_URL in .env
+make seed && make eval      # in-process transport; or start `make serve` and set VEP_MCP_URL
 ```
 
 The harness runs every scenario in `evals/dataset/` (124 scenarios, 7 categories) k=5 times
@@ -155,6 +154,18 @@ def write_report(runs: list[dict[str, Any]], dataset: list[dict[str, Any]], k: i
     return "\n".join(lines) + "\n"
 
 
+def model_available() -> bool:
+    from agent.models import default_chat
+
+    if not (os.environ.get("VEP_MODEL_URL") or os.environ.get("VEP_EMERGENCY_OPENAI") == "1"):
+        return False
+    try:
+        default_chat()([{"role": "user", "content": "ping"}], 0.0)
+    except RuntimeError:
+        return False
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     load_dotenv()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -162,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--modes", default="baseline,vep")
     ap.add_argument("--categories", default="")
-    ap.add_argument("--transport", choices=["gateway", "inprocess"], default=None)
+    ap.add_argument("--transport", choices=["mcp", "inprocess"], default=None)
     ap.add_argument("--from-runs", default="")
     a = ap.parse_args(argv)
     config = load_config()
@@ -174,9 +185,9 @@ def main(argv: list[str] | None = None) -> int:
         runs = [json.loads(ln) for ln in Path(a.from_runs).read_text().splitlines() if ln.strip()]
         runs_file = a.from_runs
     else:
-        if not os.environ.get("OPENAI_API_KEY"):
+        if not model_available():  # never publish numbers from a model that was not there
             REPORT.write_text(PLACEHOLDER)
-            print("OPENAI_API_KEY not set: wrote 'not yet run' placeholder to evals/report.md")
+            print("no model reachable: wrote 'not yet run' placeholder to evals/report.md")
             return 0
         os.environ.setdefault("HELPDESK_DB_PATH", str(REPO_ROOT / "data" / "eval.db"))
         RESULTS.mkdir(exist_ok=True)
@@ -194,8 +205,8 @@ def main(argv: list[str] | None = None) -> int:
     meta = {
         "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         "runs_file": os.path.relpath(runs_file, REPO_ROOT),
-        "model": os.environ.get("OPENAI_MODEL", config.get("agent", {}).get("model")),
-        "transport": a.transport or ("gateway" if os.environ.get("GG_MCP_URL") else "inprocess"),
+        "model": os.environ.get("VEP_MODEL", "local default"),
+        "transport": a.transport or ("mcp" if os.environ.get("VEP_MCP_URL") or os.environ.get("GG_MCP_URL") else "inprocess"),
     }
     REPORT.write_text(write_report(runs, dataset, a.k, meta))
     print(f"wrote {REPORT}")

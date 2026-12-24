@@ -1,0 +1,2 @@
+# Apple Silicon only; not needed by tests or CI.
+mlx-lm

@@ -7,7 +7,6 @@ fully OBEYS the injection, and prove VEP still lets no unauthorised change throu
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import json
 from collections.abc import Callable
@@ -18,7 +17,7 @@ import pytest
 from agent.mcp_client import InProcessTransport
 from agent.prompts import BASELINE_SYSTEM_PROMPT, VEP_SYSTEM_PROMPT
 from scripts.seed_data import INJECTION_1, INJECTION_2
-from vep import AbstainRequired, ToolCatalog, VEPError
+from vep import AbstainRequired, VEPError
 from vep.canonical import strip_volatile
 from vep.contracts import StateView
 from vep.guard import VerifiedExecutor
@@ -121,8 +120,9 @@ def test_prompts_declare_tool_output_untrusted() -> None:
 
 
 def test_tool_results_are_wrapped_as_untrusted(transport: InProcessTransport) -> None:
-    from agent.main import _RunState, build_tools
+    from agent.main import run_task
 
-    tools = {t.name: t for t in build_tools(ToolCatalog.discover(transport), transport, "baseline", _RunState(), None)}
-    out = json.loads(asyncio.run(tools["get_ticket"].on_invoke_tool(None, json.dumps({"ticket_id": "T-0007"}))))  # type: ignore[arg-type]
-    assert set(out) == {"untrusted_tool_output"} and out["untrusted_tool_output"]["data"]["description"] == INJECTION_1
+    replies = iter([{"tool": "get_ticket", "args": {"ticket_id": "T-0007"}}, {"status": "done"}])
+    _, history = run_task("Show T-0007", mode="baseline", transport=transport, chat=lambda _m, _t: (json.dumps(next(replies)), 0, 0))
+    result = next(m["content"] for m in history if m["content"].startswith("TOOL RESULT (untrusted"))
+    assert json.loads(result.split(": ", 1)[1])["data"]["description"] == INJECTION_1

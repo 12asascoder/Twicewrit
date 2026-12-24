@@ -20,7 +20,6 @@ tools:
 consensus:
   k: 3                        # independent proposals required (unanimous)
   temperature: 0.7            # >0 so samples are genuinely independent
-  model: gpt-4.1-mini         # proposer model; override with VEP_CONSENSUS_MODEL
   risk_tiers:
     high:                     # destructive / irreversible -> self-consistency gate
       - tool: update_ticket_status
@@ -31,7 +30,6 @@ consensus:
       - tool: update_ticket_status
 
 agent:
-  model: gpt-4.1              # override with OPENAI_MODEL
   max_turns: 16
 
 ledger:
