@@ -305,7 +305,7 @@ def new_ticket(body: NewTicket, m: Member) -> dict[str, Any]:
 def _employee_ticket(m: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     """Employees cannot read other tickets, so they cannot run the executor's full-state
     check. Their insert is a plain, row-level-secured write with a history record."""
-    with session(m.user.id) as c:
+    with service.one_execution_at_a_time(m.company_id), session(m.user.id) as c:
         q(c, "select pg_advisory_xact_lock(hashtext(:c))", c=m.company_id)
         row = one(c, """insert into tickets (company_id, number, title, description, priority, status, requester, requester_id, sla_due_at)
             values (:c, tw_next_ticket(:c), :title, :description, :priority, 'open', :requester, :u,
@@ -341,7 +341,7 @@ def act(number: int, body: Action, m: Member) -> dict[str, Any]:
         args = {"ticket_id": code, "author": my_name(m), "body": body.value}
         return service.execute(m.company_id, m.user.id, m.role, "add_comment", args, {"body": body.value.strip()})
     # sub-states inside one core status, internal notes, and employee actions on their own ticket
-    with session(m.user.id) as c:
+    with service.one_execution_at_a_time(m.company_id), session(m.user.id) as c:
         if a in ("comment", "note"):
             m.need("comments.internal" if a == "note" else "comments.add")
             if not body.value.strip() or core == "closed":

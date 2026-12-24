@@ -46,6 +46,9 @@ api:              ## platform API on :8000 with demo sign-in (never set TW_DEMO 
 web:              ## frontend on :3000
 	cd web && npm install && npm run dev
 
+firewall:         ## decoy firewall on :8080 in front of the API; extra flags in ARGS
+	$(PY) -m firewall.gate --upstream http://127.0.0.1:8000 $(ARGS)
+
 gateway:          ## BACKUP: run Graftcode Gateway (gg) -> MCP at http://localhost:$${GG_PORT:-8080}/mcp
 	./gateway/run_gateway.sh
 

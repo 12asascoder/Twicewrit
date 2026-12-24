@@ -37,6 +37,7 @@ Consensus runs on high-risk calls only, and approval only where company policy a
 | 🧾 **Tamper-evident** | A hash-chained ledger per company |
 | 🔎 **System scan** | Scheduled checks on records and registered assets; an admin turns findings into tickets |
 | 📄 **Reports** | One-page operations report, saved as PDF |
+| 🪤 **Decoy firewall** | A [standalone proxy](firewall/README.md) that sends suspicious clients to invented data |
 | 🧠 **Own model** | A locally served, fine-tunable model; OpenAI is an off-by-default emergency fallback |
 
 ## Screens

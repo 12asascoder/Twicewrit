@@ -181,6 +181,16 @@ def test_concurrent_creates_get_unique_numbers_and_one_chain(api: TestClient) ->
     assert PgLedger(ACME, ALEX).verify() == (True, [])
 
 
+def test_direct_writes_wait_for_a_running_execution(api: TestClient) -> None:
+    body = {"title": "t", "description": "d", "priority": "low"}
+    with ThreadPoolExecutor(1) as pool:
+        with service.one_execution_at_a_time(ACME):
+            pending = pool.submit(api.post, url("/tickets"), headers=as_(ISHA), json=body)  # employee: bypasses the executor
+            with pytest.raises(TimeoutError):
+                pending.result(timeout=0.5)
+        assert pending.result(timeout=10).json()["ok"]
+
+
 def test_duplicate_execution_is_replayed_not_repeated(db: str) -> None:
     t = TenantTransport(ACME, ALEX)
     args = {"ticket_id": "T-0001", "author": "Alex", "body": "once", "dry_run": False, "idempotency_key": "k1"}
