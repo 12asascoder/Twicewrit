@@ -8,8 +8,8 @@ import { z } from "zod";
 import s from "@/app/entry.module.css";
 import { API, localSignIn, oauthProviders, supabase } from "@/lib/api";
 import { passkeySignIn } from "@/lib/passkey";
-import { Brand, Layers } from "./Brand";
-import { Engine, Err, ThemeToggle } from "./ui";
+import { Brand, Layers, Stack } from "./Brand";
+import { Err, ThemeToggle } from "./ui";
 
 type Mode = "login" | "signup" | "verify-email" | "forgot-password" | "reset-password";
 const email = z.string().email("Enter a valid email.");
@@ -69,7 +69,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
         <div className={s.right}>{demo && <span>Demo mode</span>}<ThemeToggle /></div>
       </div>
       <div className={s.split}>
-        <div className={s.picture}><Engine /></div>
+        <div className={s.picture}><Stack /></div>
         <div>
           <div className={s.card}>
             <Layers className={s.icon} />

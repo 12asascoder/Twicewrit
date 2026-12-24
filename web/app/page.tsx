@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Brand } from "@/components/Brand";
-import { Engine, ThemeToggle } from "@/components/ui";
+import { Brand, Stack } from "@/components/Brand";
+import { ThemeToggle } from "@/components/ui";
 import e from "./entry.module.css";
 import s from "./landing.module.css";
 
@@ -48,7 +48,7 @@ export default function Page() {
               <Link href="/login" className={e.outline}>Try the demo</Link>
             </div>
           </div>
-          <div className={e.picture}><Engine /></div>
+          <div className={e.picture}><Stack /></div>
         </div>
         <div className={e.cardsBand}>
           <div className={`${e.wrap} ${e.cards}`}>
@@ -72,7 +72,6 @@ export default function Page() {
       </section>
 
       <footer className={s.foot}>
-        <div><Link href="/login">Sign in</Link><a href="https://github.com/12asascoder/Twicewrit">GitHub</a><span>Every action, verified.</span></div>
         <strong aria-hidden="true">Twicewrit</strong>
       </footer>
     </div>

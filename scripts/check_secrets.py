@@ -21,7 +21,8 @@ PATTERNS = {
 }
 
 
-def main() -> int:
+def find() -> list[str]:
+    """Where something looks like a secret, as path:line: kind."""
     findings = []
     for p in ROOT.rglob("*"):
         if not p.is_file() or any(part in SKIP_DIRS for part in p.relative_to(ROOT).parts) or p.name in (".env", ".env.local"):
@@ -33,6 +34,11 @@ def main() -> int:
         for name, rx in PATTERNS.items():
             for m in rx.finditer(text):
                 findings.append(f"{p.relative_to(ROOT)}:{text[: m.start()].count(chr(10)) + 1}: {name}")
+    return findings
+
+
+def main() -> int:
+    findings = find()
     gi = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     if ".env" not in gi:
         findings.append(".gitignore: .env is not ignored")

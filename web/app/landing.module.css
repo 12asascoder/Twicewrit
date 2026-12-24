@@ -20,6 +20,4 @@
 .row p { margin: 0; padding: 0 4px 28px; max-width: 760px; }
 
 .foot { background: linear-gradient(#0b0b0b 30%, #20223a 70%, #6f76b8); padding: 70px 28px 0; overflow: hidden; }
-.foot div { display: flex; gap: 28px; flex-wrap: wrap; }
-.foot a, .page .foot span { color: #b9bccb; }
 .foot strong { display: block; white-space: nowrap; text-align: center; font-family: var(--serif); font-weight: 400; font-size: 21vw; line-height: .8; margin-top: 90px; color: #f3f4ffd0; transform: translateY(12%); }

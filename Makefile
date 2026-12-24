@@ -41,7 +41,7 @@ seed-platform:    ## two fictional companies (resets them)
 	$(PY) -m server.seed
 
 api:              ## platform API on :8000 with demo sign-in (never set TW_DEMO in production)
-	TW_DEMO=1 $(PY) -m uvicorn server.app:app --port 8000
+	TW_DEMO=1 TW_HOST_CHECKS=1 $(PY) -m uvicorn server.app:app --port 8000
 
 auth:             ## local sign-in service on :8098 (accounts stay in data/auth/)
 	TW_DEMO=1 $(PY) -m uvicorn localauth.app:app --host 127.0.0.1 --port 8098

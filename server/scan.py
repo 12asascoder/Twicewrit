@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import text
 
+from server import selfcheck
 from server.db import database_url, engine, one, q
 from server.service import one_execution_at_a_time
 from vep.ledger import verify_chain
@@ -104,7 +105,7 @@ def collect(company_id: str) -> list[Finding]:
     today = date.today()
     for a in assets:
         found += asset_findings(a, today)
-    return found
+    return found + selfcheck.company(company_id) + selfcheck.host()
 
 
 def scan(company_id: str) -> dict[str, int]:
