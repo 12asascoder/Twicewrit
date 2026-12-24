@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-// Needs the API (TW_DEMO=1), a seeded database (python -m server.seed) and this app.
+// Needs the API, the sign-in service (make auth), a seeded database (python -m server.seed) and this app.
 export default defineConfig({
   testDir: "e2e",
   workers: 1,

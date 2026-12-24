@@ -92,3 +92,23 @@ test("an asset problem becomes a ticket only after approval, and appears in the 
   await expect(page.getByRole("button", { name: "Save as PDF" })).toBeEnabled();
   await expect(page.locator(".sheet").getByText(`${name}: expiry`)).toBeVisible();
 });
+
+test("local account starts empty, AEGIS opens for the demo owner", async ({ page }) => {
+  await page.goto("/signup");
+  await page.getByLabel("Email").fill(`e2e${Date.now()}@example.com`);
+  await page.getByLabel("Password").fill("local-test-password-1");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).not.toHaveURL(/\/signup$/);
+  await page.goto("/workspaces?choose=1");
+  await expect(page.getByRole("link", { name: /Acme Technologies/ })).toHaveCount(0);
+
+  await page.evaluate(() => sessionStorage.clear());
+  await signIn(page);
+  await open(page, "Acme Technologies");
+  await page.getByRole("link", { name: "AEGIS" }).click();
+  await expect(page.getByRole("heading", { name: "AEGIS" })).toBeVisible();
+  for (const tab of ["Traffic", "Protection", "Incidents", "Audit", "Command center"]) {
+    await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
+  }
+  await expect(page.getByRole("heading", { name: "Topology" })).toBeVisible();
+});

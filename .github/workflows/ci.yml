@@ -47,7 +47,7 @@ jobs:
           python-version: "3.13"
       - run: python -m venv .venv && .venv/bin/pip install -q -r requirements.txt
       - name: Tenant isolation, approvals and compensation on real Postgres
-        run: .venv/bin/python -m pytest tests/test_platform.py -rs
+        run: .venv/bin/python -m pytest tests/test_platform.py tests/test_aegis.py -rs
       - uses: actions/setup-node@v4
         with:
           node-version: 24

@@ -122,7 +122,7 @@ function TopologyPanel({ apps }: { apps: App[] }) {
     nodes.push({ id: `${a.id}o`, label: a.name, state: a.online ? "origin" : "offline", x: 3, y: 0, z });
     links.push([a.id, `${a.id}o`]);
     (a.online ? a.status.instances ?? [] : []).forEach((d, n) => {
-      nodes.push({ id: `${a.id}d${n}`, label: `Decoy ${d.state.toLowerCase()}`, state: d.state, x: -3, y: (n - 1) * 0.9, z });
+      nodes.push({ id: `${a.id}d${n}`, label: `Decoy ${d.state.toLowerCase()}`, state: d.state, x: -3, y: (n - 1) * 1.4, z });
       links.push([a.id, `${a.id}d${n}`]);
     });
   });
