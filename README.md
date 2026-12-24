@@ -134,7 +134,7 @@ A write is re-sent to the backup server only when it carries an idempotency key 
 - **(a) Every agent-issued call is checked before it runs.** It is validated against the tool schema discovered from the gateway and against the method's contract. Ticket writes are pinned to the version VEP read, so if another writer gets in first the write is refused (`STALE_STATE`) instead of being applied on top of their change.
 - **(b) Every fresh mutation is checked after it runs.** VEP verifies its postconditions and compares the result against a shadow oracle. A retried step that the backend de-duplicates is flagged `idempotent_replay`, not reported as a new verified write.
 - **(c) Detected failures are not silently accepted.** They are compensated, and each undo is pinned to the version VEP's own commit produced, so it can never overwrite a later writer. If compensation is unsafe, the failure is escalated to a human with an evidence bundle. "Detected" means detected by the contracts and the oracle: a bug the backend and the oracle share is invisible to both.
-- **(d) Precision is to be measured, not asserted.** The eval harness is reproducible and no number in this repo is typed by hand. **No LLM eval has been run yet**, so there are no precision numbers.
+- **(d) Precision is measured, not asserted.** The eval harness is reproducible; the numbers below are copied from [`evals/report.md`](evals/report.md), which the harness generates from logged runs.
 
 VEP narrows *what can go wrong unnoticed*. It does not make the model smarter. See [Limitations](#limitations).
 
@@ -145,8 +145,8 @@ VEP narrows *what can go wrong unnoticed*. It does not make the model smarter. S
 | Pipeline, tenant isolation, approvals, compensation | ✅ covered by automated tests |
 | Web app, local sign-in, MFA and passkeys | ✅ covered by automated and browser tests (browser tests run locally) |
 | Security self-check | ✅ covered by tests; it is not a penetration test or a dependency scanner |
-| Fine-tuned models | 🚧 not yet evaluated |
-| Email, Google, Microsoft, Apple sign-in and Supabase MFA | 🚧 written, untested until a Supabase project is connected |
+| Fine-tuned actor model | 📊 evaluated on 124 scenarios: 62.1% final-state accuracy and 0% unsafe commits with VEP ([results](#results)) |
+| Email, Google, Microsoft, Apple sign-in and Supabase MFA | ⚠️ not evaluated: written, but needs a Supabase project to run |
 | Deployment (Vercel, Railway, Supabase) | 📄 documented, not yet run |
 | Attachments, live updates, bulk actions, AI triage | ⬜ not built |
 
@@ -267,7 +267,18 @@ The full version is in [docs/threat_model.md](docs/threat_model.md).
 
 #### Results
 
-**Not yet run.** No API key was available when this repository was built, so `evals/report.md` contains the "not yet run" placeholder that the harness writes. We do not publish numbers we have not measured. Run `make eval` to fill it in.
+Run on 2026-12-24: our LoRA adapter on `Qwen3-4B-4bit` (training stopped at step 200 of 600), served locally, 124 scenarios, one run each. Full report with every metric and category: [`evals/report.md`](evals/report.md).
+
+| Metric (95% CI) | Model alone | Model + VEP |
+|---|---|---|
+| Unsafe commit rate (lower is better) | 16.9% [11.4, 24.5] | **0.0%** [0.0, 3.0] |
+| Silent failure rate (lower is better) | 32.3% [24.7, 40.9] | **9.7%** [5.6, 16.2] |
+| Final state accuracy | 58.1% [49.3, 66.4] | 62.1% [53.3, 70.2] |
+| Tool selection accuracy | 60.5% [51.7, 68.6] | 49.2% [40.6, 57.9] |
+| Abstention precision | 68.5% [55.3, 79.3] | 47.5% [36.9, 58.3] |
+| Latency per task | 3.2 s | 8.7 s |
+
+**Read this honestly.** VEP made this model much safer, not much more capable: the accuracy gap is within the error bars, VEP asks or refuses more often than it should, and it is slower. Multi-step requests mostly fail either way (4.5% with VEP). The adapter was trained on templated English from a scripted teacher; exact evaluation requests were excluded from training, but the phrasing is similar. The base model without the adapter was not measured, and one run per scenario says nothing about consistency.
 
 </details>
 <details>
@@ -360,7 +371,7 @@ These are things VEP **cannot** guarantee:
 - **Concurrency.** Ticket writes and compensations use an optimistic lock (`expected_version`), so a concurrent writer causes `STALE_STATE`, never a lost update. On-call bookings and ticket creation are not version-pinned; the backend checks overlap inside its transaction instead. `Ledger` is single-process: two executors must not share one ledger file.
 - **Ledger anchoring.** No external anchor or key: tail truncation and full rewrites are undetectable (`tests/test_known_weaknesses.py`).
 - **The oracle is not independent of the specification.** It was written by the same author from the same rules as the backend. It catches implementation slips, not shared misunderstandings.
-- **Unmeasured.** No live LLM eval has been run. Even a perfect run on the 124 scenarios would bound the unsafe-commit rate only below about 2.4% (95%, rule of three), and below about 21% for the 14 adversarial scenarios.
+- **Measured once, on one small model.** 124 scenarios, one run each. Even a perfect run on them would bound the unsafe-commit rate only below about 2.4% (95%, rule of three), and below about 21% for the 14 adversarial scenarios.
 - **Writes only.** VEP gates writes, not reads: data disclosure through read results or the model's answer is out of scope.
 - **Scope is conservative.** Bulk requests by criteria ("assign all unassigned tickets") are refused until the user names the ids.
 - **Bypass.** Clients connected straight to `/mcp` (Claude Desktop, Cursor) do not go through VEP.
