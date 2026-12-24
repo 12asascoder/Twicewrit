@@ -562,3 +562,9 @@ def report(m: Member) -> dict[str, Any]:
     return {"company": company["name"], "generated_at": datetime.now(UTC), "generated_by": my_name(m), "last_scan": last,
             "stats": analytics(m), "findings": [f for f in list_findings(m) if f["status"] != "resolved"],
             "assets": list_assets(m), "ledger": {"ok": ok, "problems": problems[:5]}}
+
+
+# AEGIS uses the sign-in and membership checks above, so it is attached last
+from server import aegis_api  # noqa: E402
+
+app.include_router(aegis_api.router)

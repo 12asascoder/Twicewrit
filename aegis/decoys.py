@@ -116,7 +116,7 @@ class Pool:
         if not SANDBOX:
             return
         for n, instance in enumerate(self.instances):
-            if instance is not self.active and instance.state in ("FAILED", "QUARANTINED") or instance.process.poll() is not None:
+            if (instance is not self.active and instance.state in ("FAILED", "QUARANTINED")) or instance.process.poll() is not None:
                 instance.destroy()
                 self.instances[n] = Instance(self.secret, self.forbidden)
                 self.on_event("workload.replaced", {"port": self.instances[n].port})
