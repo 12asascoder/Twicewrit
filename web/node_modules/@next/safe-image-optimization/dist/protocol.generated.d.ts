@@ -1,0 +1,131 @@
+export declare enum ErrorCode {
+    UnsupportedFormat = "ERR_UNSUPPORTED_FORMAT",
+    LimitExceeded = "ERR_LIMIT_EXCEEDED",
+    DecodeFailed = "ERR_DECODE_FAILED",
+    EncodeFailed = "ERR_ENCODE_FAILED",
+    Internal = "ERR_INTERNAL",
+    /** The input is animated, with `animated('reject')`. */
+    Animated = "ERR_ANIMATED",
+    /** Thrown as a `TypeError` with this `code`, not a `SafeImageOptimizationError`. */
+    InvalidOptions = "ERR_INVALID_OPTIONS"
+}
+export interface ErrorResponse {
+    code: `${ErrorCode}`;
+    message: string;
+}
+export interface GifOptions {
+    effort?: number;
+}
+export interface JpegOptions {
+    quality?: number;
+    mozjpeg?: boolean;
+}
+export declare enum InputFormat {
+    Jpeg = "jpeg",
+    Png = "png",
+    Webp = "webp",
+    Gif = "gif",
+    Tiff = "tiff",
+    Avif = "avif",
+    Svg = "svg"
+}
+/**
+ * What to do with animated input. A future mode may keep every frame when the output format
+ * supports animation (e.g. GIF or WebP), which would decode with `image`'s
+ * `AnimationDecoder::into_frames`.
+ */
+export declare enum Animated {
+    /** Decode only the first frame. */
+    FirstFrame = "first-frame",
+    /**
+     * Reject animated input with `ERR_ANIMATED`, before decoding any pixels (see
+     * `decode::raster_decoder`).
+     */
+    Reject = "reject"
+}
+export interface LimitOptions {
+    /** 0 removes each of these limits. */
+    limitInputPixels?: number;
+    limitAllocatorMemoryBytes?: number;
+    limitOutputBytes?: number;
+    allowedInputFormats?: `${InputFormat}`[];
+    animated?: `${Animated}`;
+}
+export interface MetadataResponse {
+    format: `${InputFormat}`;
+    width: number;
+    height: number;
+    hasAlpha: boolean;
+    /** EXIF orientation, 1-8. */
+    orientation: number;
+    hasProfile: boolean;
+}
+export interface PngOptions {
+    compressionLevel?: number;
+    adaptiveFiltering?: boolean;
+}
+/** The filters that `image` implements, named like sharp's. */
+export declare enum Kernel {
+    Nearest = "nearest",
+    Linear = "linear",
+    Cubic = "cubic",
+    Lanczos3 = "lanczos3"
+}
+/** Like sharp's `fit: 'cover'`: with both dimensions, the excess is cropped, centered. */
+export interface ResizeOptions {
+    width?: number;
+    height?: number;
+    kernel?: `${Kernel}`;
+    withoutEnlargement?: boolean;
+    withoutReduction?: boolean;
+}
+export declare enum OutputFormat {
+    Jpeg = "jpeg",
+    Png = "png",
+    Webp = "webp",
+    Gif = "gif"
+}
+export interface WebpOptions {
+    quality?: number;
+    alphaQuality?: number;
+    lossless?: boolean;
+    nearLossless?: boolean;
+    smartSubsample?: boolean;
+    effort?: number;
+}
+export interface TransformOptions {
+    limits?: LimitOptions;
+    autoOrient?: boolean;
+    /** Clockwise degrees, a multiple of 90. */
+    rotate?: number;
+    resize?: ResizeOptions;
+    /** Defaults to the input format. */
+    format?: `${OutputFormat}`;
+    jpeg?: JpegOptions;
+    png?: PngOptions;
+    webp?: WebpOptions;
+    gif?: GifOptions;
+}
+/** Describes the encoded image in `data`. */
+export interface TransformResponse {
+    format: `${OutputFormat}`;
+    width: number;
+    height: number;
+    channels: number;
+}
+export type Response = {
+    type: "transform";
+    meta: TransformResponse;
+} | {
+    type: "metadata";
+    meta: MetadataResponse;
+} | {
+    type: "error";
+    meta: ErrorResponse;
+};
+export declare const EXIT_OUT_OF_MEMORY: number;
+export declare const EXIT_VERSION_MISMATCH: number;
+export declare const EXIT_SANDBOX_FAILED: number;
+export declare const EXIT_INVALID_FRAME: number;
+export declare const EXIT_MEMORY_LIMIT: number;
+export declare const MAX_JSON_BYTES: number;
