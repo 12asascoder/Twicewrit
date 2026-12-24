@@ -4,8 +4,10 @@ and serves invented data only. It is handed a method and a path, never headers o
 from __future__ import annotations
 
 import json
+import os
 import socket
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -64,4 +66,5 @@ def serve(port: int, secret: bytes, forbidden: list[str]) -> None:
 
 if __name__ == "__main__":
     spec = json.loads(sys.stdin.readline())
+    threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()  # gateway gone
     serve(spec["port"], bytes.fromhex(spec["secret"]), spec["forbidden"])

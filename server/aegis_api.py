@@ -87,6 +87,17 @@ def register(body: NewApp, m: Member) -> dict[str, str]:
     return {"id": str(row["id"]), "gateway_key": key}  # shown once
 
 
+@router.delete(BASE + "/apps/{app_id}")
+def remove(app_id: uuid.UUID, m: Member) -> dict[str, bool]:
+    """Revokes the gateway key and deletes this application's policies, events and incidents."""
+    m.need("aegis.manage")
+    with session(m.user.id) as c:
+        own_app(c, m.company_id, app_id)
+        q(c, "delete from aegis_apps where id = :a", a=str(app_id))
+        audit(c, m, "application.removed", str(app_id))
+    return {"ok": True}
+
+
 class PolicyChange(BaseModel):
     config: dict[str, Any]
     note: str = Field("", max_length=200)

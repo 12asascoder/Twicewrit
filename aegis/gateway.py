@@ -13,6 +13,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import sys
 import threading
 import time
@@ -197,6 +198,7 @@ def main() -> None:
     key = os.environ.get("AEGIS_KEY")
     if not key:
         sys.exit("set AEGIS_KEY to the gateway key shown when the application was registered")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     pool = Pool(forbidden_targets(a.upstream, a.control, *a.protect))
     gate = AegisGate(key, pool, cache=ROOT / "data" / "aegis" / f"{hashlib.sha256(key.encode()).hexdigest()[:12]}.json", simulated=a.simulated)
     pool.on_event = lambda kind, data: gate.record({"decision": secrets.token_hex(16), "ts": time.time(), "kind": kind, "detail": data, "simulated": a.simulated})

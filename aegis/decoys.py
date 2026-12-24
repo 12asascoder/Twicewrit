@@ -52,7 +52,7 @@ class Instance:
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, env={}, cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
         assert self.process.stdin
         self.process.stdin.write((json.dumps({"port": self.port, "secret": secret.hex(), "forbidden": forbidden}) + "\n").encode())
-        self.process.stdin.close()
+        self.process.stdin.flush()  # left open: the decoy exits when this pipe closes, however we die
         self.state = "INITIALIZING"
 
     def get(self, path: str, persona: str = "") -> tuple[int, list[tuple[str, str]], bytes]:
@@ -78,6 +78,8 @@ class Instance:
         with contextlib.suppress(OSError):
             self.process.kill()
             self.process.wait(timeout=2)
+            if self.process.stdin:
+                self.process.stdin.close()
         self.state = "DESTROYED"
 
 

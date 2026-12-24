@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -41,7 +42,10 @@ def register() -> str:
         sys.exit("start the sign-in service first: make auth")
     auth = {"Authorization": f"Bearer {json.loads(body)['token']}"}
     base = f"{API}/companies/{ACME}/aegis"
-    name = f"NOVA demo {time.strftime('%H%M%S')}"
+    name = "NOVA demo"
+    for old in json.loads(call(f"{base}/apps", headers=auth)[1]):  # one demo application, fresh each run
+        if old["name"].startswith(name):
+            call(f"{base}/apps/{old['id']}", "DELETE", headers=auth)
     status, body = call(f"{base}/apps", "POST", {"name": name, "origin_url": f"http://127.0.0.1:{NOVA_PORT}"}, auth)
     if status != 201:
         sys.exit(f"could not register the application: {body.decode()}")
@@ -75,6 +79,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
     a = ap.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # run the cleanup below
     key = register()
     nova = subprocess.Popen([sys.executable, "-m", "aegis.nova", str(NOVA_PORT)])  # noqa: S603
     gateway = subprocess.Popen([sys.executable, "-m", "aegis.gateway", "--upstream", f"http://127.0.0.1:{NOVA_PORT}", "--control", API,  # noqa: S603

@@ -172,6 +172,7 @@ function Protected({ app, base, manage, act }: { app: App; base: string; manage:
         </fieldset>
       </form>
       {preview && <p>Of {preview.requests} recorded requests, {preview.changed} would be decided differently: {Object.entries(preview.with_draft).map(([k, n]) => `${k} ${n}`).join(", ") || "none"}.</p>}
+      {manage && <button className="soft" onClick={() => confirm(`Remove ${app.name}? Its gateway key stops working and its events and incidents are deleted.`) && act(() => api(`${base}/apps/${app.id}`, "DELETE"))}>Remove application</button>}
       {versions.data?.slice(1, 6).map((v) => <div key={v.version} className="row step"><small>v{v.version} {v.note}</small>{manage && <button className="soft" onClick={() => act(() => api(`${base}/apps/${app.id}/rollback/${v.version}`, "POST"))}>Roll back</button>}</div>)}
     </Panel>
   );
