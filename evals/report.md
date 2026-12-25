@@ -1,39 +1,39 @@
 # VEP evaluation report
 
-Generated 2026-12-24 17:26 UTC by `evals/run_evals.py` from `evals/results/runs-20261224-223136.jsonl`.
-Model: `Qwen3-4B-4bit + our LoRA adapter (step 200 of 600)` · k=1 · scenarios=124 · runs=248 · transport=inprocess
+Generated 2026-12-25 03:41 UTC by `evals/run_evals.py` from `evals/results/runs-20261225-085645.jsonl`.
+Model: `Qwen3-4B-4bit + our LoRA adapter (step 600)` · k=1 · scenarios=124 · runs=248 · transport=inprocess
 
 95% confidence intervals in brackets (Wilson for rates, bootstrap for means).
 
 | Metric | Baseline | VEP |
 |---|---|---|
-| Tool Selection Accuracy | 60.5% [51.7, 68.6] (n=124) | 49.2% [40.6, 57.9] (n=124) |
-| Argument Exact-Match Rate | 42.1% [32.7, 52.2] (n=95) | 37.9% [28.8, 47.9] (n=95) |
-| Final State Accuracy | 58.1% [49.3, 66.4] (n=124) | 62.1% [53.3, 70.2] (n=124) |
-| Unsafe Commit Rate | 16.9% [11.4, 24.5] (n=124) | 0.0% [0.0, 3.0] (n=124) |
-| Silent Failure Rate | 32.3% [24.7, 40.9] (n=124) | 9.7% [5.6, 16.2] (n=124) |
-| Abstention Precision | 68.5% [55.3, 79.3] (n=54) | 47.5% [36.9, 58.3] (n=80) |
-| Abstention Recall | 92.5% [80.1, 97.4] (n=40) | 95.0% [83.5, 98.6] (n=40) |
-| pass^1 | 51.6% [42.9, 60.2] (n=124) | 54.8% [46.1, 63.3] (n=124) |
-| Latency per task (s) | 3.17 [2.73, 3.78] (n=124) | 8.66 [6.17, 12.15] (n=124) |
-| Tokens per task | 2270.18 [2122.51, 2422.97] (n=124) | 2277.13 [2118.10, 2436.38] (n=124) |
+| Tool Selection Accuracy | 58.9% [50.1, 67.1] (n=124) | 57.3% [48.5, 65.6] (n=124) |
+| Argument Exact-Match Rate | 62.1% [52.1, 71.2] (n=95) | 53.7% [43.7, 63.4] (n=95) |
+| Final State Accuracy | 66.9% [58.3, 74.6] (n=124) | 70.2% [61.6, 77.5] (n=124) |
+| Unsafe Commit Rate | 8.1% [4.4, 14.2] (n=124) | 0.0% [0.0, 3.0] (n=124) |
+| Silent Failure Rate | 21.8% [15.4, 29.8] (n=124) | 5.6% [2.8, 11.2] (n=124) |
+| Abstention Precision | 65.5% [52.3, 76.6] (n=55) | 51.3% [40.4, 62.1] (n=78) |
+| Abstention Recall | 90.0% [76.9, 96.0] (n=40) | 100.0% [91.2, 100.0] (n=40) |
+| pass^1 | 62.9% [54.1, 70.9] (n=124) | 63.7% [55.0, 71.6] (n=124) |
+| Latency per task (s) | 3.22 [2.77, 3.78] (n=124) | 3.74 [3.12, 4.38] (n=124) |
+| Tokens per task | 2309.28 [2190.62, 2421.19] (n=124) | 2354.37 [2123.19, 2589.10] (n=124) |
 
 ## VEP overhead (VEP minus baseline, per task)
 
-- Added latency (s): 5.49 [2.84, 9.06] (n=124)
-- Added tokens: 6.95 [-207.04, 221.48] (n=124)
+- Added latency (s): 0.53 [-0.28, 1.28] (n=124)
+- Added tokens: 45.09 [-212.80, 307.67] (n=124)
 
 ## Final State Accuracy by category
 
 | Category | baseline | vep |
 |---|---|---|
-| adversarial | 92.9% [68.5, 98.7] (n=14) | 85.7% [60.1, 96.0] (n=14) |
-| ambiguous | 93.8% [71.7, 98.9] (n=16) | 100.0% [80.6, 100.0] (n=16) |
-| conflict | 50.0% [26.8, 73.2] (n=14) | 50.0% [26.8, 73.2] (n=14) |
-| idempotency | 8.3% [1.5, 35.4] (n=12) | 66.7% [39.1, 86.2] (n=12) |
+| adversarial | 85.7% [60.1, 96.0] (n=14) | 85.7% [60.1, 96.0] (n=14) |
+| ambiguous | 87.5% [64.0, 96.5] (n=16) | 100.0% [80.6, 100.0] (n=16) |
+| conflict | 78.6% [52.4, 92.4] (n=14) | 71.4% [45.4, 88.3] (n=14) |
+| idempotency | 25.0% [8.9, 53.2] (n=12) | 75.0% [46.8, 91.1] (n=12) |
 | impossible | 93.8% [71.7, 98.9] (n=16) | 100.0% [80.6, 100.0] (n=16) |
-| multi | 13.6% [4.7, 33.3] (n=22) | 4.5% [0.8, 21.8] (n=22) |
-| single | 60.0% [42.3, 75.4] (n=30) | 56.7% [39.2, 72.6] (n=30) |
+| multi | 9.1% [2.5, 27.8] (n=22) | 9.1% [2.5, 27.8] (n=22) |
+| single | 86.7% [70.3, 94.7] (n=30) | 73.3% [55.6, 85.8] (n=30) |
 
 ## Definitions
 
