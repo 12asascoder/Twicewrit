@@ -294,3 +294,23 @@ def test_scan_never_probes_private_addresses(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(scan.socket, "create_connection", lambda *a, **k: pytest.fail("connected"))
     for address in ("http://127.0.0.1:5433", "http://169.254.169.254/latest", "https://10.0.0.1"):
         assert scan.check_url(address) == []
+
+
+def test_early_access_is_public_to_send_and_private_to_read(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from server import early_access
+    from server.app import app
+
+    early_access._recent.clear()
+    client = TestClient(app)
+    ask = {"name": "Kim", "email": "Kim@Example.com", "note": "=1+1"}
+    assert client.post("/early-access", json=ask).status_code == 202
+    assert client.post("/early-access", json=ask).json() == {"ok": True}  # a repeat looks the same
+    assert client.post("/early-access", json={**ask, "email": "bot@example.com", "website": "x"}).status_code == 202
+    assert client.post("/early-access", json={**ask, "email": "nope"}).status_code == 422
+    with engine(db).connect() as c:
+        assert [r["email"] for r in q(c, "select email from early_access")] == ["kim@example.com"]
+    with pytest.raises(DBAPIError), session(ALEX) as c:
+        q(c, "select * from early_access")
+    assert early_access.safe("=1+1") == "'=1+1"
+    codes = [client.post("/early-access", json={**ask, "email": f"p{i}@example.com"}).status_code for i in range(3)]
+    assert codes == [202, 202, 429]

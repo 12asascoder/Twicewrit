@@ -35,7 +35,7 @@ export default function Page() {
         <div className={e.navline}>
           <nav className={`${e.wrap} ${e.bar}`} style={{ position: "static", transform: "none", border: 0, background: "none", borderRadius: 0, padding: 0 }}>
             <Brand />
-            <div className={e.right}><ThemeToggle /><Link href="/login" className="link">Sign in</Link></div>
+            <div className={e.right}><ThemeToggle /><Link href="/product" className="link">Product</Link><Link href="/login" className="link">Sign in</Link></div>
           </nav>
         </div>
         <div className={`${e.wrap} ${e.hero}`}>

@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.exc import DBAPIError
 
-from server import auth, scan, service
+from server import auth, early_access, scan, service
 from server.db import one, q, session
 from server.ledger import PgLedger
 from server.permissions import can, permissions
@@ -47,6 +47,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Twicewrit API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("TW_WEB_ORIGIN", "http://localhost:3000").split(","),
                    allow_methods=["*"], allow_headers=["Authorization", "Content-Type"])
+
+
+app.include_router(early_access.router)
 
 
 @app.exception_handler(DBAPIError)
