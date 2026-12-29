@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import s from "@/app/product/product.module.css";
+import { REPO } from "@/lib/site";
 import { Icon } from "./ui";
 
-const REPO = "https://github.com/12asascoder/Twicewrit";
 const COLUMNS: [string, [string, string][]][] = [
   ["Product", [["Inside Twicewrit", "/product#inside"], ["Try to break it", "/product#demo"], ["Features", "/product#features"], ["Request access", "/product#access"]]],
   ["Project", [["GitHub", REPO], ["What is built", `${REPO}/blob/main/docs/IMPLEMENTATION_STATUS.md`], ["Evaluation report", `${REPO}/blob/main/evals/report.md`]]],

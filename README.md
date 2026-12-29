@@ -86,7 +86,9 @@ Use `TW_HOST_CHECKS=1` only on a computer you run yourself: every company's admi
 
 ## Product page and early access
 
-`http://localhost:3000/product` is a scroll-through 3D tour with an interactive walkthrough and an early access form. Requests are stored in your own database, and no signed-in user can read them. List them as CSV, or delete one:
+`http://localhost:3000/product` is a scroll-through 3D tour with an interactive walkthrough and an early access form. It is also published as a static site at [12asascoder.github.io/Twicewrit](https://12asascoder.github.io/Twicewrit/), where requests go through email or GitHub issues instead of the form.
+
+Locally, requests are stored in your own database, and no signed-in user can read them. List them as CSV, or delete one:
 
 ```bash
 .venv/bin/python -m server.early_access
@@ -289,7 +291,7 @@ Run on 2026-12-25: our LoRA adapter on `Qwen3-4B-4bit` (600 training steps), ser
 
 At training step 200, the same test gave 62.1% final state accuracy and 0% unsafe commits with VEP.
 
-**Read this honestly.** VEP made this model much safer, not much more capable: the accuracy gap is within the error bars, and VEP asks or refuses more often than it should. The adapter was trained on templated English from a scripted teacher; exact evaluation requests were excluded from training, but the phrasing is similar. The base model without the adapter was not measured, and one run per scenario says nothing about consistency.
+**Read this honestly.** VEP made this model much safer, not much more capable: the accuracy gap is within the error bars, and VEP asks or refuses more often than it should. Multi-step requests mostly fail either way (9.1%). The adapter was trained on templated English from a scripted teacher; exact evaluation requests were excluded from training, but the phrasing is similar. The base model without the adapter was not measured, and one run per scenario says nothing about consistency.
 
 </details>
 <details>

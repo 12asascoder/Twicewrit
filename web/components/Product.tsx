@@ -7,6 +7,7 @@ import s from "@/app/product/product.module.css";
 import { API } from "@/lib/api";
 import { Brand } from "./Brand";
 import { Demo } from "./Demo";
+import { PAGES, REPO } from "@/lib/site";
 import { Footer } from "./Footer";
 
 const Machine3D = dynamic(() => import("./Machine3D"), { ssr: false });
@@ -66,6 +67,20 @@ const Reveal = ({ children, className }: { children: React.ReactNode; className?
   <motion.div className={className} initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-12%" }} transition={{ duration: 0.8, ease: [0.25, 0.1, 0.25, 1] }}>{children}</motion.div>
 );
 
+/** The static copy cannot store anything, so the request goes through the visitor's own mail or GitHub account. */
+function Contact() {
+  const mail = process.env.NEXT_PUBLIC_ACCESS_EMAIL, ask = "Team or company:\n\nWhat would you hand to Twicewrit first?\n";
+  const query = (body: string) => `${body}=${encodeURIComponent(ask)}`;
+  const title = encodeURIComponent("Early access request");
+  return (
+    <div className={s.sent}>
+      <b>{mail ? "Send us an email." : "Tell us on GitHub."}</b>
+      <p>{mail ? "Your email app opens with a short message to fill in." : "This opens a short form to fill in. GitHub issues are public, so leave out private details."}</p>
+      <a className={s.pill} href={mail ? `mailto:${mail}?subject=${title}&${query("body")}` : `${REPO}/issues/new?title=${title}&${query("body")}`}>Request early access</a>
+    </div>
+  );
+}
+
 function Access() {
   const [state, setState] = useState<"" | "sending" | "sent">(""), [error, setError] = useState("");
   const send = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -85,7 +100,7 @@ function Access() {
         <h2>Request early access.</h2>
         <p>Twicewrit is a working prototype. Tell us about your team and help shape what comes next.</p>
       </Reveal>
-      {state === "sent" ? <div className={s.sent} role="status"><b>Your request is in.</b><p>Until you hear from us, the full demo is open.</p><Link className={s.pill} href="/login">Open the full demo</Link></div> : (
+      {PAGES ? <Contact /> : state === "sent" ? <div className={s.sent} role="status"><b>Your request is in.</b><p>Until you hear from us, the full demo is open.</p><Link className={s.pill} href="/login">Open the full demo</Link></div> : (
         <form onSubmit={send}>
           <div className={s.pair}>
             <label>Name<input name="name" autoComplete="name" required maxLength={80} /></label>
@@ -110,7 +125,7 @@ export function Product() {
       <div className={s.bar} data-night={night}>
         <div>
           <Link href="/"><Brand /></Link>
-          <div className={s.links}><a href="#inside">Inside</a><a href="#demo">Demo</a><a href="#features">Features</a><Link href="/login">Sign in</Link><a className={s.small} href="#access">Request access</a></div>
+          <div className={s.links}><a href="#inside">Inside</a><a href="#demo">Demo</a><a href="#features">Features</a>{!PAGES && <Link href="/login">Sign in</Link>}<a className={s.small} href="#access">Request access</a></div>
         </div>
       </div>
       <Inside onNight={setNight} />

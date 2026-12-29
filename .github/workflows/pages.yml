@@ -1,0 +1,48 @@
+name: pages
+
+# Publishes only the product and privacy pages: GitHub Pages cannot run the API, sign-in or database.
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Keep only the pages that work without a server
+        run: |
+          find app -mindepth 1 -maxdepth 1 -type d ! -name product ! -name privacy -exec rm -rf {} +
+          cp app/product/page.tsx app/page.tsx
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_PAGES: "1"
+          # optional repository variable; without it, requests open as GitHub issues
+          NEXT_PUBLIC_ACCESS_EMAIL: ${{ vars.ACCESS_EMAIL }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/out
+      - id: deploy
+        uses: actions/deploy-pages@v4

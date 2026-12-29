@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import s from "@/app/product/product.module.css";
+import { DEMO } from "@/lib/site";
 import type { Tone } from "./Machine3D";
 
 const Machine3D = dynamic(() => import("./Machine3D"), { ssr: false });
@@ -58,7 +59,7 @@ export function Demo() {
           {waiting && <><button type="button" className={s.pill} onClick={() => move(3)}>Approve</button><button type="button" className={s.ghost} onClick={() => setDeclined(true)}>Decline</button></>}
           {running && <button type="button" className={s.pill} disabled>Checking</button>}
           {done && <button type="button" className={s.pill} onClick={() => reset()}>Start again</button>}
-          <Link href="/login" className={s.more}>Open the full demo</Link>
+          <Link href={DEMO[1]} className={s.more}>{DEMO[0]}</Link>
         </div>
         <small>A scripted walkthrough with made-up tickets. The full demo runs the real pipeline.</small>
       </div>
