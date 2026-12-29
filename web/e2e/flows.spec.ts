@@ -163,3 +163,33 @@ test("authenticator codes and a passkey protect a local account", async ({ page 
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(page).not.toHaveURL(/\/login$/);
 });
+
+test("product page: gates, demo and early access", async ({ page }) => {
+  await page.goto("/product");
+  await expect(page.getByRole("heading", { name: "Every change, checked twice." })).toBeVisible();
+  await page.getByRole("button", { name: "Step inside" }).click();
+  await expect(page.getByRole("button", { name: "Preview", exact: true })).toHaveAttribute("aria-current", "true");
+
+  const gate = (name: string) => page.locator("#demo li", { hasText: name });
+  await page.getByRole("button", { name: "A sensitive one" }).click();
+  await page.getByRole("button", { name: "Send it through" }).click();
+  await page.getByRole("button", { name: "Decline" }).click();
+  await expect(gate("Approval")).toContainText("Nothing was written");
+  await expect(gate("Ledger")).toHaveAttribute("data-mark", "");
+  await page.getByRole("button", { name: "One with a hidden bug" }).click();
+  await page.getByRole("button", { name: "Send it through" }).click();
+  await expect(gate("Second check")).toHaveAttribute("data-mark", "no", { timeout: 9000 });
+
+  // the server side is covered by test_platform; here it answers without storing anything
+  let status = 500, sent: unknown;
+  await page.route("**/early-access", (r) => { sent = r.request().postDataJSON(); return r.fulfill({ status, json: {}, headers: { "Access-Control-Allow-Origin": "*" } }); });
+  await page.getByLabel("Name", { exact: true }).fill("Kim");
+  await page.getByLabel("Work email").fill("kim@example.com");
+  const form = page.locator("#access form");
+  await form.getByRole("button").click();
+  await expect(form.getByRole("alert")).toContainText("was not saved");
+  status = 202;
+  await form.getByRole("button").click();
+  await expect(page.getByText("Your request is in.")).toBeVisible();
+  expect(sent).toEqual({ name: "Kim", email: "kim@example.com", company: "", note: "", website: "" });
+});

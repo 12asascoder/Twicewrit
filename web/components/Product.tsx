@@ -2,7 +2,7 @@
 import { motion, MotionValue, useMotionValueEvent, useScroll, useTransform } from "framer-motion";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import s from "@/app/product/product.module.css";
 import { API } from "@/lib/api";
 import { Brand } from "./Brand";
@@ -22,10 +22,10 @@ function Step({ i, progress }: { i: number; progress: MotionValue<number> }) {
   const [name, title, text] = STEPS[i], n = i + 1;
   const opacity = useTransform(progress, [n - 0.42, n - 0.26, n + 0.26, n + 0.42], [0, 1, 1, 0]);
   const y = useTransform(progress, [n - 0.42, n - 0.26, n + 0.26, n + 0.42], [36, 0, 0, -36]);
-  return <motion.div className={s.step} data-side={i % 2 ? "right" : "left"} style={{ opacity, y }}><span>{name}</span><h2>{title}</h2><p>{text}</p></motion.div>;
+  return <motion.div className={s.step} data-side={i % 2 ? "left" : "right"} style={{ opacity, y }}><span>{name}</span><h2>{title}</h2><p>{text}</p></motion.div>;
 }
 
-function Inside() {
+function Inside({ onNight }: { onNight: (dark: boolean) => void }) {
   const box = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: box, offset: ["start start", "end end"] });
   const progress = useTransform(scrollYProgress, [0, 1], [0, 5]);
@@ -34,6 +34,12 @@ function Inside() {
   const outro = useTransform(progress, [4.62, 4.85], [0, 1]);
   const [here, setHere] = useState(0);
   useMotionValueEvent(progress, "change", (p) => setHere(Math.round(p)));
+  useEffect(() => {
+    // the bar follows whatever is behind it
+    const look = () => { const r = box.current!.getBoundingClientRect(); onNight(-r.top / (r.height - innerHeight) > 0.09 && r.bottom > 40); };
+    look(); addEventListener("scroll", look, { passive: true });
+    return () => removeEventListener("scroll", look);
+  }, [onNight]);
   // jumps to where that gate is at rest, which keeps the page usable without scrolling through it all
   const go = (n: number) => { const b = box.current!; scrollTo({ top: b.offsetTop + (b.offsetHeight - innerHeight) * n / 5, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
   return (
@@ -98,15 +104,16 @@ function Access() {
 }
 
 export function Product() {
+  const [night, setNight] = useState(false);
   return (
     <div id={s.product}>
-      <div className={s.bar}>
+      <div className={s.bar} data-night={night}>
         <div>
           <Link href="/"><Brand /></Link>
           <div className={s.links}><a href="#inside">Inside</a><a href="#demo">Demo</a><a href="#features">Features</a><Link href="/login">Sign in</Link><a className={s.small} href="#access">Request access</a></div>
         </div>
       </div>
-      <Inside />
+      <Inside onNight={setNight} />
 
       <section className={s.block} id="demo">
         <Reveal><h2>Go on. Try to break it.</h2><p className={s.lead}>Send a change through the gates. One of them has a bug planted in it.</p></Reveal>

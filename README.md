@@ -84,6 +84,15 @@ Use `TW_HOST_CHECKS=1` only on a computer you run yourself: every company's admi
 
 `make auth` runs a sign-in service that answers this computer only. Create an account, then open **Account security** in the sidebar to add authenticator codes or a passkey. Passkeys work on `http://localhost`. Lost access: `python -m localauth reset <email>`.
 
+## Product page and early access
+
+`http://localhost:3000/product` is a scroll-through 3D tour with an interactive walkthrough and an early access form. Requests are stored in your own database, and no signed-in user can read them. List them as CSV, or delete one:
+
+```bash
+.venv/bin/python -m server.early_access
+.venv/bin/python -m server.early_access --delete someone@example.com
+```
+
 ## Quick start
 
 **The service desk** (macOS with Homebrew Postgres, no Docker):
@@ -145,7 +154,7 @@ VEP narrows *what can go wrong unnoticed*. It does not make the model smarter. S
 | Pipeline, tenant isolation, approvals, compensation | ✅ covered by automated tests |
 | Web app, local sign-in, MFA and passkeys | ✅ covered by automated and browser tests (browser tests run locally) |
 | Security self-check | ✅ covered by tests; it is not a penetration test or a dependency scanner |
-| Fine-tuned actor model | 📊 evaluated on 124 scenarios: 62.1% final-state accuracy and 0% unsafe commits with VEP ([results](#results)) |
+| Fine-tuned actor model | 📊 evaluated on 124 scenarios: 70.2% final-state accuracy and 0% unsafe commits with VEP ([results](#results)) |
 | Email, Google, Microsoft, Apple sign-in and Supabase MFA | ⚠️ not evaluated: written, but needs a Supabase project to run |
 | Deployment (Vercel, Railway, Supabase) | 📄 documented, not yet run |
 | Attachments, live updates, bulk actions, AI triage | ⬜ not built |
@@ -267,18 +276,20 @@ The full version is in [docs/threat_model.md](docs/threat_model.md).
 
 #### Results
 
-Run on 2026-12-24: our LoRA adapter on `Qwen3-4B-4bit` (training stopped at step 200 of 600), served locally, 124 scenarios, one run each. Full report with every metric and category: [`evals/report.md`](evals/report.md).
+Run on 2026-12-25: our LoRA adapter on `Qwen3-4B-4bit` (600 training steps), served locally, 124 scenarios, one run each. Full report with every metric and category: [`evals/report.md`](evals/report.md).
 
 | Metric (95% CI) | Model alone | Model + VEP |
 |---|---|---|
-| Unsafe commit rate (lower is better) | 16.9% [11.4, 24.5] | **0.0%** [0.0, 3.0] |
-| Silent failure rate (lower is better) | 32.3% [24.7, 40.9] | **9.7%** [5.6, 16.2] |
-| Final state accuracy | 58.1% [49.3, 66.4] | 62.1% [53.3, 70.2] |
-| Tool selection accuracy | 60.5% [51.7, 68.6] | 49.2% [40.6, 57.9] |
-| Abstention precision | 68.5% [55.3, 79.3] | 47.5% [36.9, 58.3] |
-| Latency per task | 3.2 s | 8.7 s |
+| Unsafe commit rate (lower is better) | 8.1% [4.4, 14.2] | **0.0%** [0.0, 3.0] |
+| Silent failure rate (lower is better) | 21.8% [15.4, 29.8] | **5.6%** [2.8, 11.2] |
+| Final state accuracy | 66.9% [58.3, 74.6] | 70.2% [61.6, 77.5] |
+| Tool selection accuracy | 58.9% [50.1, 67.1] | 57.3% [48.5, 65.6] |
+| Abstention precision | 65.5% [52.3, 76.6] | 51.3% [40.4, 62.1] |
+| Latency per task | 3.2 s | 3.7 s |
 
-**Read this honestly.** VEP made this model much safer, not much more capable: the accuracy gap is within the error bars, VEP asks or refuses more often than it should, and it is slower. Multi-step requests mostly fail either way (4.5% with VEP). The adapter was trained on templated English from a scripted teacher; exact evaluation requests were excluded from training, but the phrasing is similar. The base model without the adapter was not measured, and one run per scenario says nothing about consistency.
+At training step 200, the same test gave 62.1% final state accuracy and 0% unsafe commits with VEP.
+
+**Read this honestly.** VEP made this model much safer, not much more capable: the accuracy gap is within the error bars, and VEP asks or refuses more often than it should. The adapter was trained on templated English from a scripted teacher; exact evaluation requests were excluded from training, but the phrasing is similar. The base model without the adapter was not measured, and one run per scenario says nothing about consistency.
 
 </details>
 <details>

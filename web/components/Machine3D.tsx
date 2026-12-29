@@ -55,12 +55,12 @@ function Ticket({ ghost = false }: { ghost?: boolean }) {
 type Shot = { eye: [number, number, number]; gate: number; side: number };
 // eye is relative to the gate being looked at; side is where the model sits so the words get the other half
 const SHOTS: Shot[] = [
-  { eye: [5.6, 5.0, 7.4], gate: 1.5, side: 0 },
-  { eye: [2.6, 3.5, 4.6], gate: 0, side: 0.22 },
-  { eye: [-3.2, 2.0, 5.0], gate: 1, side: -0.22 },
-  { eye: [3.4, 2.1, 4.8], gate: 2, side: 0.22 },
-  { eye: [-2.4, 2.7, 6.6], gate: 3, side: -0.2 },
-  { eye: [5.6, 4.6, 7.4], gate: 1.5, side: 0 },
+  { eye: [6.9, 6.0, 9.1], gate: 1.5, side: 0 },
+  { eye: [-3.0, 4.2, 5.8], gate: 0, side: -0.25 },
+  { eye: [3.8, 2.5, 6.2], gate: 1, side: 0.26 },
+  { eye: [-3.9, 2.7, 6.0], gate: 2, side: -0.26 },
+  { eye: [-2.2, 3.4, 7.6], gate: 3, side: 0.17 },
+  { eye: [6.9, 5.8, 9.1], gate: 1.5, side: 0 },
 ];
 /** Rests on each gate, then moves: the words are readable while nothing travels. */
 const settle = (p: number) => { const i = Math.floor(p); return i + smoothstep(p - i, 0.28, 0.72); };
@@ -82,7 +82,7 @@ function Scene({ progress, follow, tone, still }: { progress: MotionValue<number
     gates.current.forEach((g, i) => { if (g) g.position.y = y(i); });
     if (ticket.current) {
       const g = clamp(p, 0, 4) - 1;
-      ticket.current.position.y = p < 1 ? lerp(y(0) + (follow ? 1.05 : 1.2) + idle * 2, y(0), smoothstep(p, 0.1, 1)) : y(g) + (g > 2 ? (g - 2) * 0.27 : 0);
+      ticket.current.position.y = p < 1 ? lerp(y(0) + (follow ? 0.6 : 1.2) + idle * 2, y(0), smoothstep(p, 0.1, 1)) : y(g) + (g > 2 ? (g - 2) * 0.27 : 0);
       ticket.current.rotation.y = follow ? lerp(0.35, 0, smoothstep(p, 0, 1)) : 0;
     }
     // preview: a blue copy lifts off the ticket to show the change, then folds back into it
@@ -94,10 +94,10 @@ function Scene({ progress, follow, tone, still }: { progress: MotionValue<number
     if (twin.current) twin.current.rotation.y = tone === "wrong" ? 0.4 : 0;
     if (ring.current) {
       const held = tone === "waiting" || (follow && p > 1.4 && p < 2.12);
-      color.set(held ? AMBER : p > 2 ? GREEN : "#8e8e93"); ring.current.color.lerp(color, 0.12); ring.current.emissive.lerp(color, 0.12);
-      ring.current.emissiveIntensity = held ? (still ? 1 : 0.9 + Math.sin(clock.elapsedTime * 3) * 0.5) : p > 2 ? 0.7 : 0.1;
+      color.set(held ? AMBER : p > 2 ? GREEN : "#8e8e93"); ring.current.emissive.lerp(color, 0.12); ring.current.color.copy(ring.current.emissive).multiplyScalar(0.45);
+      ring.current.emissiveIntensity = held ? (still ? 1 : 0.62 + Math.sin(clock.elapsedTime * 3) * 0.25) : p > 2 ? 0.45 : 0.3;
     }
-    if (glow.current) { color.set(tone === "wrong" ? RED : BLUE); glow.current.color.lerp(color, 0.12); glow.current.emissive.lerp(color, 0.12); glow.current.emissiveIntensity = tone === "wrong" ? 0.7 : 0.12 + meet * 0.35; }
+    if (glow.current) { color.set(tone === "wrong" ? RED : BLUE); glow.current.color.lerp(color, 0.12); glow.current.emissive.lerp(color, 0.12); glow.current.emissiveIntensity = tone === "wrong" ? 0.25 : 0.12 + meet * 0.2; }
     blocks.current.forEach((b, i) => { if (b) b.scale.setScalar(0.001 + smoothstep((p - 3.25 - i * 0.09) * 3, 0, 1) * open); });
     if (all.current) all.current.rotation.y = follow && !still ? Math.sin(clock.elapsedTime * 0.3) * 0.08 * (1 - open) : 0;
 
@@ -107,7 +107,7 @@ function Scene({ progress, follow, tone, still }: { progress: MotionValue<number
       look.set(0, lerp(y(a.gate), y(b.gate), f), 0);
       eye.set(lerp(a.eye[0], b.eye[0], f), lerp(a.eye[1], b.eye[1], f), lerp(a.eye[2], b.eye[2], f)).multiplyScalar(far).add(look);
       const ends = Math.max(1 - p, p - 4, 0); // closed views sit low, under the headline
-      const x = narrow ? 0 : lerp(a.side, b.side, f), down = narrow ? lerp(-0.2, 0.2, clamp(ends, 0, 1)) : clamp(ends, 0, 1) * 0.2;
+      const x = narrow ? 0 : lerp(a.side, b.side, f), down = narrow ? lerp(-0.2, 0.22, clamp(ends, 0, 1)) : clamp(ends, 0, 1) * 0.25;
       cam.setViewOffset(size.width, size.height, -x * size.width, -down * size.height, size.width, size.height);
     } else { look.set(0, 0.15, 0); eye.set(5.2, 3.5, 7).multiplyScalar(size.width < 420 ? 1.15 : 1); }
     cam.position.copy(eye); cam.lookAt(look);
@@ -120,13 +120,14 @@ function Scene({ progress, follow, tone, still }: { progress: MotionValue<number
         <Lightformer form="rect" intensity={3} position={[0, 6, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[7, 4, 1]} />
         <Lightformer form="rect" intensity={2} position={[-6, 1, 2]} rotation={[0, Math.PI / 2, 0]} scale={[8, 1.6, 1]} />
         <Lightformer form="rect" intensity={1.6} position={[6, 2, 1]} rotation={[0, -Math.PI / 2, 0]} scale={[6, 3, 1]} color="#cfe0ff" />
+        <Lightformer form="rect" intensity={1.5} position={[-2, 5, -7]} rotation={[0.5, 0, 0]} scale={[12, 5, 1]} color="#dfe9ff" />
         <Lightformer form="rect" intensity={1.2} position={[0, 1, 7]} rotation={[0, Math.PI, 0]} scale={[9, 1.2, 1]} />
       </Environment>
       <group ref={all}>
         <group ref={(g) => { gates.current[0] = g; }}><mesh geometry={geo.frame}><meshPhysicalMaterial color="#dbe8ff" transparent opacity={0.5} roughness={0.06} clearcoat={1} /></mesh></group>
         <group ref={(g) => { gates.current[1] = g; }}>
           <mesh geometry={geo.frame}><meshPhysicalMaterial color="#f5f5f7" roughness={0.32} metalness={0.1} clearcoat={0.6} /></mesh>
-          <mesh geometry={geo.ring} position={[0, 0.13, 0]}><meshPhysicalMaterial ref={ring} color="#8e8e93" emissive="#8e8e93" emissiveIntensity={0.1} roughness={0.3} toneMapped={false} /></mesh>
+          <mesh geometry={geo.ring} position={[0, 0.13, 0]}><meshPhysicalMaterial ref={ring} color="#8e8e93" emissive="#8e8e93" emissiveIntensity={0.1} roughness={0.3} /></mesh>
         </group>
         <group ref={(g) => { gates.current[2] = g; }}><mesh geometry={geo.frame}><meshPhysicalMaterial ref={glow} color={BLUE} emissive={BLUE} emissiveIntensity={0.12} roughness={0.22} metalness={0.25} clearcoat={1} /></mesh></group>
         <group ref={(g) => { gates.current[3] = g; }}>
