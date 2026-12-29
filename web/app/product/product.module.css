@@ -11,7 +11,7 @@
   p { margin: 0; color: var(--soft); font-size: 19px; line-height: 1.42; letter-spacing: .005em; }
   small { font-size: 12px; line-height: 1.4; color: var(--soft); }
   sup { font-size: .6em; }
-  small a, .notes a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  small a, .notes a, .prose p a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
   a:focus-visible, button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
   section { scroll-margin-top: 52px; }
 

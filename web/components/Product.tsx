@@ -37,7 +37,7 @@ function Inside({ onNight }: { onNight: (dark: boolean) => void }) {
   useMotionValueEvent(progress, "change", (p) => setHere(Math.round(p)));
   useEffect(() => {
     // the bar follows whatever is behind it
-    const look = () => { const r = box.current!.getBoundingClientRect(); onNight(-r.top / (r.height - innerHeight) > 0.09 && r.bottom > 40); };
+    const look = () => { const r = box.current?.getBoundingClientRect(); if (!r) return; onNight(-r.top / (r.height - innerHeight) > 0.09 && r.bottom > 40); };
     look(); addEventListener("scroll", look, { passive: true });
     return () => removeEventListener("scroll", look);
   }, [onNight]);
